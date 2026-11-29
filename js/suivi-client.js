@@ -1763,14 +1763,18 @@ async function getLinkedDocumentSourcePayload(type, item) {
     const file = list?.result?.files?.[0];
 
     if (file?.id) {
-      const parsed = await fetchDriveJson(file.id);
+      try {
+        const parsed = await fetchDriveJson(file.id);
 
-      if (parsed?.[docKey]) {
-        item.fileId = file.id;
-        item.fileName = file.name;
-        item.documentUid = file.id;
-        saveLocalOnly();
-        return parsed;
+        if (parsed?.[docKey]) {
+          item.fileId = file.id;
+          item.fileName = file.name;
+          item.documentUid = file.id;
+          saveLocalOnly();
+          return parsed;
+        }
+      } catch (error) {
+        console.warn('Lecture du fichier Cloudflare impossible.', file.id, error);
       }
     }
   }
@@ -1782,6 +1786,15 @@ async function getLinkedDocumentSourcePayload(type, item) {
     String(localData[docKey].documentNumber || '') === String(item.ref || '')
   ) {
     return localData;
+  }
+
+  const linkedDocument = item.rawDocument;
+  if (
+    item.ref &&
+    String(linkedDocument?.documentNumber || '').trim() === String(item.ref).trim() &&
+    Array.isArray(linkedDocument?.lines)
+  ) {
+    return { [docKey]: linkedDocument };
   }
 
   return null;
