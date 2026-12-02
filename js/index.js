@@ -1254,9 +1254,12 @@ window.BastComptaPortal = Object.assign(window.BastComptaPortal || {}, { sendInv
 async function openInvoicePrintPreviewFromAccounting(invoiceNumber, invoiceFileId = '', sale = {}) {
   switchMainTab('devis');
 
-  await new Promise(resolve => setTimeout(resolve, 150));
-
-  const openPreview = getFrameApi(devisFrame, 'openInvoicePreviewByNumberFromDrive');
+  const deadline = Date.now() + 8000;
+  let openPreview = getFrameApi(devisFrame, 'openInvoicePreviewByNumberFromDrive');
+  while (!openPreview && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+    openPreview = getFrameApi(devisFrame, 'openInvoicePreviewByNumberFromDrive');
+  }
   if (!openPreview) {
     if (!sale.quietMissing) alert('Le module Gestion commerciale n’est pas encore prêt.');
     switchMainTab('compta');
