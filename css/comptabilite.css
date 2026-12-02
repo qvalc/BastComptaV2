@@ -610,19 +610,37 @@ textarea {
     }
 }
 
-.delete-icon-btn {
+.sales-invoice-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.delete-icon-btn,
+.sales-invoice-icon-btn {
     width: 38px;
     min-width: 38px;
     height: 38px;
     padding: 0;
     border-radius: 10px;
-    border: 1px solid #fecaca;
+    border: 1px solid #d8e0ed;
     background: #fff;
-    color: #b91c1c;
+    color: #24508a;
     font-size: 20px;
     font-weight: 800;
     line-height: 1;
     box-shadow: none;
+}
+
+.delete-icon-btn {
+    border-color: #fecaca;
+    color: #b91c1c;
+}
+
+.sales-invoice-icon-btn:hover {
+    background: #eff6ff;
+    border-color: #a9c5e8;
+    transform: none;
 }
 
 .delete-icon-btn:hover {
@@ -749,7 +767,8 @@ textarea {
         font-size: 16px;
     }
 
-    .delete-icon-btn {
+    .delete-icon-btn,
+    .sales-invoice-icon-btn {
         width: 36px;
         min-width: 36px;
         height: 36px;
@@ -811,7 +830,8 @@ body.bast-embedded .page.active {
 
 
 /* Icônes de suppression compactes */
-.delete-icon-btn .trash-icon {
+.delete-icon-btn .trash-icon,
+.sales-invoice-icon-btn svg {
     width: 16px;
     height: 16px;
     display: block;

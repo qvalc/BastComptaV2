@@ -575,7 +575,7 @@ function loadProtectedFrames(subscription = currentSubscriptionState) {
     let targetSrc = frame === terrainFrame ? terrainSessionUrl(frame.dataset.src || '', window.location.href) : (frame.dataset.src || '');
     if (targetSrc && [devisFrame, comptaFrame, chantierFrame].includes(frame)) {
       const url = new URL(targetSrc, window.location.href);
-      url.searchParams.set('v', '20261202-commercial-preview');
+      url.searchParams.set('v', '20261202-sales-icons');
       targetSrc = url.href;
     }
     const canLoad = hasModuleAccess(tab, subscription);

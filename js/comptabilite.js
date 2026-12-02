@@ -2042,9 +2042,11 @@ function renderSales() {
     rows: data.sales.map((row, i) => {
       const hasInvoiceNumber = String(row.invoiceNumber || '').trim();
       const invoiceButton = hasInvoiceNumber
-        ? `<button type="button" class="invoice-preview-btn" onclick="openSalesInvoicePreview('${escapeAttr(row.invoiceNumber || '')}', '${escapeAttr(row.client || '')}', '${escapeAttr(row.date || '')}')">Aperçu</button>
-           <button type="button" class="invoice-preview-btn" onclick="downloadSalesInvoicePdf(${i})">Télécharger le PDF</button>
-           <button type="button" class="invoice-preview-btn" onclick="pickSalesInvoicePdf(${i})">Rattacher un PDF</button>`
+        ? `<div class="sales-invoice-actions">
+             <button type="button" class="sales-invoice-icon-btn" title="Aperçu" aria-label="Aperçu" onclick="openSalesInvoicePreview('${escapeAttr(row.invoiceNumber || '')}', '${escapeAttr(row.client || '')}', '${escapeAttr(row.date || '')}')"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg></button>
+             <button type="button" class="sales-invoice-icon-btn" title="Télécharger le PDF" aria-label="Télécharger le PDF" onclick="downloadSalesInvoicePdf(${i})"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></button>
+             <button type="button" class="sales-invoice-icon-btn" title="Rattacher un PDF" aria-label="Rattacher un PDF" onclick="pickSalesInvoicePdf(${i})"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9m-6 12 8-8"/></svg></button>
+           </div>`
         : '<span class="hint">&mdash;</span>';
       const lockedDec = getClosedVatDeclarationForDate(row.date || '');
       const locked = !!lockedDec;
