@@ -2690,7 +2690,7 @@ async function getDriveCrmDocumentsForProject(project) {
   if (!googleAccessToken) return [];
   const list = await driveFilesList({
     spaces: 'appDataFolder',
-    q: "mimeType='application/json' and trashed=false",
+    q: "trashed=false",
     orderBy: 'modifiedTime desc',
     pageSize: 100,
     fields: 'nextPageToken,files(id, name, modifiedTime)'
