@@ -575,7 +575,7 @@ function loadProtectedFrames(subscription = currentSubscriptionState) {
     let targetSrc = frame === terrainFrame ? terrainSessionUrl(frame.dataset.src || '', window.location.href) : (frame.dataset.src || '');
     if (targetSrc && [devisFrame, comptaFrame, chantierFrame].includes(frame)) {
       const url = new URL(targetSrc, window.location.href);
-      url.searchParams.set('v', '20261202-invoice-pdf-3');
+      url.searchParams.set('v', '20261202-invoice-pdf-4');
       targetSrc = url.href;
     }
     const canLoad = hasModuleAccess(tab, subscription);
@@ -2263,7 +2263,7 @@ async function deleteDriveAppDataFilesByName(name) {
 
 async function uploadBlobToDriveAppData(blob, name, mimeType = 'application/json') {
   const token = await ensureGoogleAccessToken(false);
-  const metadata = { name, parents: ['appDataFolder'] };
+  const metadata = { name, mimeType, parents: ['appDataFolder'] };
   const form = new FormData();
   form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
   form.append('file', blob, name);

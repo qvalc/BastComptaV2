@@ -575,7 +575,7 @@ async function findInvoiceDriveFileForNumber(invoiceNumber, showAlert401 = false
   try {
     const list = await driveFilesList({
       spaces: 'appDataFolder',
-      q: `mimeType='application/json' and trashed=false and name contains 'facture-' and name contains '${escapeDriveQueryValue(normalized)}'`,
+      q: `name='facture-${escapeDriveQueryValue(normalized)}.json' and trashed=false`,
       orderBy: 'modifiedTime desc',
       pageSize: 20,
       fields: 'files(id, name, modifiedTime)'
@@ -696,7 +696,7 @@ async function findSalesInvoicePdf(row) {
   const name = salesInvoicePdfName(row);
   const list = await driveFilesList({
     spaces: 'appDataFolder',
-    q: `mimeType='application/pdf' and name='${escapeDriveQueryValue(name)}' and trashed=false`,
+    q: `name='${escapeDriveQueryValue(name)}' and trashed=false`,
     fields: 'files(id,name)'
   }, false);
   return list?.result?.files?.find(file => file.name === name);
@@ -711,8 +711,12 @@ function pickSalesInvoicePdf(rowIndex) {
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = 'application/pdf';
+  input.hidden = true;
+  document.body.append(input);
+  input.addEventListener('cancel', () => input.remove(), { once: true });
   input.addEventListener('change', async () => {
     const file = input.files?.[0];
+    input.remove();
     if (!file) return;
     try {
       if (await (file.slice(0, 5)).text() !== '%PDF-') {

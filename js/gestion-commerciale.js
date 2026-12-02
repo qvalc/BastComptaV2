@@ -3158,7 +3158,7 @@ async function findInvoiceDriveFileByNumber(invoiceNumber, preferredFileId = '')
   const searchValue = escapeDriveQueryValue(normalized);
   const list = await driveFilesList({
     spaces: 'appDataFolder',
-    q: `mimeType='application/json' and trashed=false and name contains '${searchValue}'`,
+    q: `name='facture-${searchValue}.json' and trashed=false`,
     orderBy: 'modifiedTime desc',
     pageSize: 20,
     fields: 'files(id, name, modifiedTime)'
