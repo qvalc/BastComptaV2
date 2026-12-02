@@ -640,7 +640,11 @@ async function openSalesInvoicePreview(invoiceNumber, client = '', date = '') {
   const invoiceFile = getInvoiceDriveFileForNumber(normalized);
   const opener = window.parent?.openInvoicePrintPreviewFromAccounting;
   if (typeof opener === 'function') {
-    await opener(normalized, invoiceFile?.id || '', { client, date });
+    const taxRows = data.sales.filter(row =>
+      normalizeInvoiceNumberForDrive(row.invoiceNumber).toLowerCase() === normalized.toLowerCase() &&
+      row.client === client && row.date === date
+    ).map(({ rate, tvac }) => ({ rate, tvac }));
+    await opener(normalized, invoiceFile?.id || '', { client, date, taxRows });
     return;
   }
 

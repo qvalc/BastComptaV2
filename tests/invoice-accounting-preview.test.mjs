@@ -59,3 +59,35 @@ test('a stale Cloudflare file cannot hide a client copy that matches the sales e
   assert.equal(context.selectedDriveFileId, '');
   assert.equal(renders, 1);
 });
+
+test('a different archive date requires the same VAT rates and amounts', async () => {
+  const invoice = { documentNumber: 'F-2025-003', clientName: 'Thomas Nino', date: '2025-11-09', lines: [{}] };
+  const archive = { id: 'archive', name: 'facture-F-2025-003.json' };
+  const context = {
+    data: { invoice: {} },
+    defaultData: { invoice: {} },
+    structuredClone,
+    mergeDeep: Object.assign,
+    googleAccessToken: null,
+    normalizeInvoiceLookupValue: value => String(value || '').trim().toLowerCase(),
+    BastCrmModel: { sameDocumentClient: (a, b) => a.clientName === b.clientName },
+    BastDocumentCalculations: { invoiceAccountingPayload: () => ({ rows: [{ rate: 21, tvac: 1109.91 }] }) },
+    invoiceFileMatchesNumber: (file, number) => file.name === `facture-${number}.json`,
+    findInvoiceDriveFileByNumber: async () => archive,
+    fetchDriveFileParsed: async () => ({ invoice }),
+    loadChantiersLocalData: () => ({ projects: [] }),
+    syncCommunicationFromInvoice: () => {},
+    renderInvoiceFirst: () => {},
+    scheduleFullRenderAfterInvoiceOpen: () => {},
+    alert: () => {},
+    console
+  };
+  vm.createContext(context);
+  vm.runInContext(extract(commercial, 'openInvoicePreviewByNumberFromDrive(invoiceNumber, preferredFileId', 'window.openInvoicePreviewByNumberFromDrive'), context);
+  const sale = { client: invoice.clientName, date: '2025-10-09', taxRows: [{ rate: 21, tvac: 1109.91 }] };
+  assert.equal(await context.openInvoicePreviewByNumberFromDrive(invoice.documentNumber, archive.id, {
+    ...sale, taxRows: [{ rate: 6, tvac: 1109.91 }]
+  }), false);
+  assert.equal(await context.openInvoicePreviewByNumberFromDrive(invoice.documentNumber, archive.id, sale), true);
+  assert.equal(context.data.invoice.date, invoice.date);
+});

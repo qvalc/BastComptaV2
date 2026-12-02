@@ -3205,8 +3205,9 @@ async function openInvoicePreviewByNumberFromDrive(invoiceNumber, preferredFileI
 
   try {
     const normalized = String(invoiceNumber || '').trim();
-    const matches = doc => normalized && normalizeInvoiceLookupValue(doc?.documentNumber) === normalizeInvoiceLookupValue(normalized)
-      && (!sale.client || BastCrmModel.sameDocumentClient(doc, { clientName: sale.client }))
+    const matchesClientAndNumber = doc => normalized && normalizeInvoiceLookupValue(doc?.documentNumber) === normalizeInvoiceLookupValue(normalized)
+      && (!sale.client || BastCrmModel.sameDocumentClient(doc, { clientName: sale.client }));
+    const matches = doc => matchesClientAndNumber(doc)
       && (!sale.date || doc.date === sale.date);
     let file;
     let invoice;
@@ -3216,6 +3217,8 @@ async function openInvoicePreviewByNumberFromDrive(invoiceNumber, preferredFileI
     } catch (error) {
       console.warn('Lecture de la facture Cloudflare impossible.', error);
     }
+    const archivedFile = file;
+    const archivedInvoice = invoice;
 
     if (!matches(invoice) && matches(data.invoice)) {
       activePage = 'invoice';
@@ -3244,7 +3247,15 @@ async function openInvoicePreviewByNumberFromDrive(invoiceNumber, preferredFileI
         console.warn('Lecture de la copie de synchronisation impossible.', error);
       }
     }
-    if (!matches(invoice)) {
+    // Une date de saisie différente peut être rapprochée par client et ventilation TVA.
+    const matchedArchiveByTax = !matches(invoice) && sale.client && sale.date && sale.taxRows?.length
+      && archivedFile && invoiceFileMatchesNumber(archivedFile, normalized)
+      && matchesClientAndNumber(archivedInvoice)
+      && invoiceMatchesSalesTaxRows(archivedInvoice, sale.taxRows);
+    if (matchedArchiveByTax) {
+      invoice = archivedInvoice;
+      file = archivedFile;
+    } else if (!matches(invoice)) {
       isOpeningInvoiceFromAccounting = false;
       alert(`Aucune copie exploitable de la facture ${normalized} pour cette écriture. Si tu as le fichier JSON d’origine, tu peux le réimporter depuis le Suivi client.`);
       return false;
@@ -3271,6 +3282,14 @@ async function openInvoicePreviewByNumberFromDrive(invoiceNumber, preferredFileI
     alert("Impossible d’ouvrir cette facture.");
     return false;
   }
+}
+
+function invoiceMatchesSalesTaxRows(invoice, taxRows) {
+  const { rows } = BastDocumentCalculations.invoiceAccountingPayload(invoice);
+  if (!rows.length || rows.length !== taxRows.length) return false;
+  return rows.every(row => taxRows.filter(sale =>
+    Number(sale.rate) === row.rate && Math.round(Number(sale.tvac) * 100) === Math.round(row.tvac * 100)
+  ).length === 1);
 }
 
 window.openInvoicePreviewByNumberFromDrive = openInvoicePreviewByNumberFromDrive;
