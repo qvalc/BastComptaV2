@@ -578,11 +578,6 @@ function loadProtectedFrames(subscription = currentSubscriptionState) {
       url.searchParams.set('v', '20261202-invoice-pdf');
       targetSrc = url.href;
     }
-    if (targetSrc && (frame === devisFrame || frame === comptaFrame)) {
-      const versioned = new URL(targetSrc, window.location.href);
-      versioned.searchParams.set('v', '20261119-invoice-preview');
-      targetSrc = versioned.href;
-    }
     const canLoad = hasModuleAccess(tab, subscription);
 
     if (!canLoad) {
