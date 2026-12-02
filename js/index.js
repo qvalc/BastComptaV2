@@ -575,7 +575,7 @@ function loadProtectedFrames(subscription = currentSubscriptionState) {
     let targetSrc = frame === terrainFrame ? terrainSessionUrl(frame.dataset.src || '', window.location.href) : (frame.dataset.src || '');
     if (targetSrc && [devisFrame, comptaFrame, chantierFrame].includes(frame)) {
       const url = new URL(targetSrc, window.location.href);
-      url.searchParams.set('v', '20261202-invoice-links');
+      url.searchParams.set('v', '20261202-invoice-pdf');
       targetSrc = url.href;
     }
     if (targetSrc && (frame === devisFrame || frame === comptaFrame)) {
@@ -2280,6 +2280,7 @@ async function uploadBlobToDriveAppData(blob, name, mimeType = 'application/json
   if (!res.ok) throw new Error('Upload Cloudflare impossible: ' + res.status);
   return await res.json();
 }
+window.uploadBlobToDriveAppData = uploadBlobToDriveAppData;
 
 async function waitForGoogleApi(timeoutMs = 10000) {
   const startedAt = Date.now();

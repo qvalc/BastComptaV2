@@ -621,6 +621,18 @@ async function openSalesInvoicePreview(invoiceNumber, client = '', date = '') {
     return;
   }
 
+  if (googleAccessToken && client && date) {
+    try {
+      const file = await findSalesInvoicePdf({ invoiceNumber: normalized, client, date });
+      if (file) {
+        await openPurchasePdf(file.id);
+        return;
+      }
+    } catch (error) {
+      console.warn('Lecture du PDF de vente impossible.', error);
+    }
+  }
+
   if (!getInvoiceDriveFileForNumber(normalized)) {
     await findInvoiceDriveFileForNumber(normalized, true);
   }
@@ -636,6 +648,55 @@ async function openSalesInvoicePreview(invoiceNumber, client = '', date = '') {
 }
 
 window.openSalesInvoicePreview = openSalesInvoicePreview;
+
+function salesInvoicePdfName(row) {
+  const { sanitizeNamePart } = BastPurchasePdfDrive;
+  return `vente-${sanitizeNamePart(row.date)}-${sanitizeNamePart(row.client)}-${sanitizeNamePart(row.invoiceNumber)}.pdf`;
+}
+
+async function findSalesInvoicePdf(row) {
+  const name = salesInvoicePdfName(row);
+  const list = await driveFilesList({
+    spaces: 'appDataFolder',
+    q: `mimeType='application/pdf' and name='${escapeDriveQueryValue(name)}' and trashed=false`,
+    fields: 'files(id,name)'
+  }, false);
+  return list?.result?.files?.find(file => file.name === name);
+}
+
+function pickSalesInvoicePdf(rowIndex) {
+  const row = data.sales[rowIndex];
+  if (!row?.invoiceNumber || !row.date || !row.client || !googleAccessToken) {
+    alert('La date, le client, le numéro de facture et la connexion Cloudflare sont requis.');
+    return;
+  }
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'application/pdf';
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      if (await (file.slice(0, 5)).text() !== '%PDF-') {
+        alert('Sélectionne le PDF original de la facture.');
+        return;
+      }
+      if (await findSalesInvoicePdf(row)) {
+        alert('Un PDF est déjà rattaché à cette facture.');
+        return;
+      }
+      const upload = window.parent?.uploadBlobToDriveAppData;
+      if (typeof upload !== 'function') throw new Error('Portail BastCompta indisponible.');
+      const saved = await upload(file, salesInvoicePdfName(row), 'application/pdf');
+      if (!saved?.id) throw new Error('Archive Cloudflare indisponible.');
+      alert(`PDF rattaché à ${row.invoiceNumber}. Il est accessible depuis Aperçu.`);
+    } catch (error) {
+      console.error(error);
+      alert('Le PDF de vente n’a pas pu être enregistré sur Cloudflare.');
+    }
+  }, { once: true });
+  input.click();
+}
 
 function getPurchasePdfFileById(fileId) {
   if (!fileId) return null;
@@ -1904,7 +1965,8 @@ function renderSales() {
     rows: data.sales.map((row, i) => {
       const hasInvoiceNumber = String(row.invoiceNumber || '').trim();
       const invoiceButton = hasInvoiceNumber
-        ? `<button type="button" class="invoice-preview-btn" onclick="openSalesInvoicePreview('${escapeAttr(row.invoiceNumber || '')}', '${escapeAttr(row.client || '')}', '${escapeAttr(row.date || '')}')">Aperçu</button>`
+        ? `<button type="button" class="invoice-preview-btn" onclick="openSalesInvoicePreview('${escapeAttr(row.invoiceNumber || '')}', '${escapeAttr(row.client || '')}', '${escapeAttr(row.date || '')}')">Aperçu</button>
+           <button type="button" class="invoice-preview-btn" onclick="pickSalesInvoicePdf(${i})">Rattacher un PDF</button>`
         : '<span class="hint">&mdash;</span>';
       const lockedDec = getClosedVatDeclarationForDate(row.date || '');
       const locked = !!lockedDec;
