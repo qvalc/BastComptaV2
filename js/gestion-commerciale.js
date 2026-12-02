@@ -3257,7 +3257,7 @@ async function openInvoicePreviewByNumberFromDrive(invoiceNumber, preferredFileI
       file = archivedFile;
     } else if (!matches(invoice)) {
       isOpeningInvoiceFromAccounting = false;
-      alert(`Aucune copie exploitable de la facture ${normalized} pour cette écriture. Si tu as le fichier JSON d’origine, tu peux le réimporter depuis le Suivi client.`);
+      if (!sale.quietMissing) alert(`Aucune copie exploitable de la facture ${normalized} pour cette écriture. Si tu as le fichier JSON d’origine, tu peux le réimporter depuis le Suivi client.`);
       return false;
     }
 
@@ -3279,7 +3279,7 @@ async function openInvoicePreviewByNumberFromDrive(invoiceNumber, preferredFileI
   } catch (error) {
     isOpeningInvoiceFromAccounting = false;
     console.error(error);
-    alert("Impossible d’ouvrir cette facture.");
+    if (!sale.quietMissing) alert("Impossible d’ouvrir cette facture.");
     return false;
   }
 }

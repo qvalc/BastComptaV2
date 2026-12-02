@@ -621,13 +621,10 @@ async function openSalesInvoicePreview(invoiceNumber, client = '', date = '') {
     return;
   }
 
+  let attachedPdf;
   if (googleAccessToken && client && date) {
     try {
-      const file = await findSalesInvoicePdf({ invoiceNumber: normalized, client, date });
-      if (file) {
-        await openSalesInvoicePdf(file, normalized);
-        return;
-      }
+      attachedPdf = await findSalesInvoicePdf({ invoiceNumber: normalized, client, date });
     } catch (error) {
       console.warn('Lecture du PDF de vente impossible.', error);
     }
@@ -644,7 +641,16 @@ async function openSalesInvoicePreview(invoiceNumber, client = '', date = '') {
       normalizeInvoiceNumberForDrive(row.invoiceNumber).toLowerCase() === normalized.toLowerCase() &&
       row.client === client && row.date === date
     ).map(({ rate, tvac }) => ({ rate, tvac }));
-    await opener(normalized, invoiceFile?.id || '', { client, date, taxRows });
+    const opened = await opener(normalized, invoiceFile?.id || '', { client, date, taxRows, quietMissing: !!attachedPdf });
+    if (opened || !attachedPdf) return;
+  }
+  if (attachedPdf) {
+    try {
+      await openSalesInvoicePdf(attachedPdf, normalized);
+    } catch (error) {
+      console.error(error);
+      alert('Impossible d’ouvrir le PDF de cette facture.');
+    }
     return;
   }
 
@@ -652,6 +658,31 @@ async function openSalesInvoicePreview(invoiceNumber, client = '', date = '') {
 }
 
 window.openSalesInvoicePreview = openSalesInvoicePreview;
+
+async function downloadSalesInvoicePdf(rowIndex) {
+  const row = data.sales[rowIndex];
+  if (!row || !googleAccessToken) {
+    alert('Connecte Cloudflare depuis le portail BastCompta.');
+    return;
+  }
+  try {
+    const file = await findSalesInvoicePdf(row);
+    if (!file) {
+      alert('Aucun PDF original n’est rattaché à cette facture.');
+      return;
+    }
+    const blob = await BastPurchasePdfDrive.download({
+      fileId: file.id,
+      accessToken: googleAccessToken,
+      fetchDrive: googleDriveFetch
+    });
+    if (!blob) throw new Error('PDF Cloudflare indisponible.');
+    BastFileUtils.downloadBlob(blob, `${normalizeInvoiceNumberForDrive(row.invoiceNumber)}.pdf`);
+  } catch (error) {
+    console.error(error);
+    alert('Impossible de télécharger le PDF de cette facture.');
+  }
+}
 
 async function openSalesInvoicePdf(file, invoiceNumber) {
   const blob = await BastPurchasePdfDrive.download({
@@ -2012,6 +2043,7 @@ function renderSales() {
       const hasInvoiceNumber = String(row.invoiceNumber || '').trim();
       const invoiceButton = hasInvoiceNumber
         ? `<button type="button" class="invoice-preview-btn" onclick="openSalesInvoicePreview('${escapeAttr(row.invoiceNumber || '')}', '${escapeAttr(row.client || '')}', '${escapeAttr(row.date || '')}')">Aperçu</button>
+           <button type="button" class="invoice-preview-btn" onclick="downloadSalesInvoicePdf(${i})">Télécharger le PDF</button>
            <button type="button" class="invoice-preview-btn" onclick="pickSalesInvoicePdf(${i})">Rattacher un PDF</button>`
         : '<span class="hint">&mdash;</span>';
       const lockedDec = getClosedVatDeclarationForDate(row.date || '');
