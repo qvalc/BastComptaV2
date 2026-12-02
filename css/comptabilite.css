@@ -283,13 +283,6 @@ th {
     text-align: center;
 }
 
-.invoice-preview-btn {
-    padding: 8px 10px;
-    border-radius: 10px;
-    box-shadow: none;
-    white-space: nowrap;
-}
-
 /* ACHATS */
 .table-purchases td:nth-child(1),
 .table-purchases td:nth-child(3),
@@ -617,7 +610,7 @@ textarea {
 }
 
 .delete-icon-btn,
-.sales-invoice-icon-btn {
+.invoice-action-icon-btn {
     width: 38px;
     min-width: 38px;
     height: 38px;
@@ -637,7 +630,7 @@ textarea {
     color: #b91c1c;
 }
 
-.sales-invoice-icon-btn:hover {
+.invoice-action-icon-btn:hover {
     background: #eff6ff;
     border-color: #a9c5e8;
     transform: none;
@@ -649,7 +642,8 @@ textarea {
     transform: none;
 }
 
-.delete-icon-btn:disabled {
+.delete-icon-btn:disabled,
+.invoice-action-icon-btn:disabled {
     opacity: .45;
     cursor: not-allowed;
 }
@@ -768,7 +762,7 @@ textarea {
     }
 
     .delete-icon-btn,
-    .sales-invoice-icon-btn {
+    .invoice-action-icon-btn {
         width: 36px;
         min-width: 36px;
         height: 36px;
@@ -831,7 +825,7 @@ body.bast-embedded .page.active {
 
 /* Icônes de suppression compactes */
 .delete-icon-btn .trash-icon,
-.sales-invoice-icon-btn svg {
+.invoice-action-icon-btn svg {
     width: 16px;
     height: 16px;
     display: block;
@@ -853,10 +847,6 @@ body.bast-embedded .page.active {
 .table-purchases input,
 .table-purchases select {
     padding: 6px 8px;
-}
-
-.table-purchases .invoice-preview-btn {
-    padding: 6px 10px;
 }
 
 .table-purchases .delete-icon-btn {

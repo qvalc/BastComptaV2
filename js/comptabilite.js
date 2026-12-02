@@ -2043,9 +2043,9 @@ function renderSales() {
       const hasInvoiceNumber = String(row.invoiceNumber || '').trim();
       const invoiceButton = hasInvoiceNumber
         ? `<div class="sales-invoice-actions">
-             <button type="button" class="sales-invoice-icon-btn" title="Aperçu" aria-label="Aperçu" onclick="openSalesInvoicePreview('${escapeAttr(row.invoiceNumber || '')}', '${escapeAttr(row.client || '')}', '${escapeAttr(row.date || '')}')"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg></button>
-             <button type="button" class="sales-invoice-icon-btn" title="Télécharger le PDF" aria-label="Télécharger le PDF" onclick="downloadSalesInvoicePdf(${i})"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></button>
-             <button type="button" class="sales-invoice-icon-btn" title="Rattacher un PDF" aria-label="Rattacher un PDF" onclick="pickSalesInvoicePdf(${i})"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9m-6 12 8-8"/></svg></button>
+             <button type="button" class="invoice-action-icon-btn" title="Aperçu" aria-label="Aperçu" onclick="openSalesInvoicePreview('${escapeAttr(row.invoiceNumber || '')}', '${escapeAttr(row.client || '')}', '${escapeAttr(row.date || '')}')"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg></button>
+             <button type="button" class="invoice-action-icon-btn" title="Télécharger le PDF" aria-label="Télécharger le PDF" onclick="downloadSalesInvoicePdf(${i})"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></button>
+             <button type="button" class="invoice-action-icon-btn" title="Rattacher un PDF" aria-label="Rattacher un PDF" onclick="pickSalesInvoicePdf(${i})"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9m-6 12 8-8"/></svg></button>
            </div>`
         : '<span class="hint">&mdash;</span>';
       const lockedDec = getClosedVatDeclarationForDate(row.date || '');
@@ -2155,20 +2155,24 @@ function renderPurchases() {
         ? `
         <button
           type="button"
-          class="invoice-preview-btn"
+          class="invoice-action-icon-btn"
+          title="Aperçu du PDF"
+          aria-label="Aperçu du PDF"
           onclick='openPurchasePdf(${JSON.stringify(linkedPdf.id)})'
         >
-          Aperçu
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg>
         </button>
       `
         : `
         <button
           type="button"
-          class="invoice-preview-btn"
+          class="invoice-action-icon-btn"
+          title="Ajouter un PDF"
+          aria-label="Ajouter un PDF"
           ${locked ? 'disabled' : ''}
           onclick="pickPurchasePdf(${i})"
         >
-          Ajouter
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9m-6 12 8-8"/></svg>
         </button>
       `
       }
