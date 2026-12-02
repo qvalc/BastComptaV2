@@ -21,10 +21,41 @@ test('archive refuses a changed invoice number',async()=>{
 });
 test('preview can open the exact current invoice when its separate archive is absent',async()=>{
  let renders=0;
- const context={data:{invoice:{documentNumber:'F-2026-007'}},normalizeInvoiceLookupValue:s=>String(s||'').trim().toLowerCase(),findInvoiceDriveFileByNumber:async()=>null,renderInvoiceFirst:()=>renders++,alert:()=>{},console};
+ const context={data:{invoice:{documentNumber:'F-2026-007'}},normalizeInvoiceLookupValue:s=>String(s||'').trim().toLowerCase(),findInvoiceDriveFileByNumber:async()=>null,loadChantiersLocalData:()=>({projects:[]}),googleAccessToken:null,renderInvoiceFirst:()=>renders++,alert:()=>{},console};
  vm.createContext(context);vm.runInContext(extract(commercial,'openInvoicePreviewByNumberFromDrive(invoiceNumber, preferredFileId', 'window.openInvoicePreviewByNumberFromDrive'),context);
  assert.equal(await context.openInvoicePreviewByNumberFromDrive('F-2026-007'),true);
  assert.equal(renders,1);
  assert.equal(await context.openInvoicePreviewByNumberFromDrive('F-2026-006'),false);
  assert.equal(renders,1);
+});
+
+test('a stale Cloudflare file cannot hide a client copy that matches the sales entry', async () => {
+  const invoice = { documentNumber: 'F-2026-008', clientName: 'Thomas Nino', date: '2026-11-30', lines: [{}] };
+  const wrongInvoice = { ...invoice, clientName: 'ACP Résidence Canopé', date: '2026-11-18' };
+  let renders = 0;
+  const context = {
+    data: { invoice: wrongInvoice },
+    defaultData: { invoice: {} },
+    structuredClone,
+    mergeDeep: Object.assign,
+    googleAccessToken: null,
+    normalizeInvoiceLookupValue: value => String(value || '').trim().toLowerCase(),
+    BastCrmModel: { sameDocumentClient: (a, b) => a.clientName === b.clientName },
+    findInvoiceDriveFileByNumber: async () => ({ id: 'stale-file' }),
+    fetchDriveFileParsed: async () => ({ invoice: wrongInvoice }),
+    loadChantiersLocalData: () => ({ projects: [{ linkedInvoices: [{ rawDocument: invoice }, { rawDocument: wrongInvoice }] }] }),
+    syncCommunicationFromInvoice: () => {},
+    renderInvoiceFirst: () => renders++,
+    scheduleFullRenderAfterInvoiceOpen: () => {},
+    alert: message => assert.fail(message),
+    console
+  };
+  vm.createContext(context);
+  vm.runInContext(extract(commercial, 'openInvoicePreviewByNumberFromDrive(invoiceNumber, preferredFileId', 'window.openInvoicePreviewByNumberFromDrive'), context);
+  assert.equal(await context.openInvoicePreviewByNumberFromDrive(invoice.documentNumber, 'stale-file', {
+    client: invoice.clientName, date: invoice.date
+  }), true);
+  assert.equal(context.data.invoice.clientName, invoice.clientName);
+  assert.equal(context.selectedDriveFileId, '');
+  assert.equal(renders, 1);
 });

@@ -573,6 +573,11 @@ function loadProtectedFrames(subscription = currentSubscriptionState) {
     if (!frame) return;
 
     let targetSrc = frame === terrainFrame ? terrainSessionUrl(frame.dataset.src || '', window.location.href) : (frame.dataset.src || '');
+    if (targetSrc && [devisFrame, comptaFrame, chantierFrame].includes(frame)) {
+      const url = new URL(targetSrc, window.location.href);
+      url.searchParams.set('v', '20261202-invoice-links');
+      targetSrc = url.href;
+    }
     if (targetSrc && (frame === devisFrame || frame === comptaFrame)) {
       const versioned = new URL(targetSrc, window.location.href);
       versioned.searchParams.set('v', '20261119-invoice-preview');
@@ -1251,7 +1256,7 @@ async function sendInvoiceToAccounting() {
 window.sendInvoiceToAccounting = sendInvoiceToAccounting;
 window.BastComptaPortal = Object.assign(window.BastComptaPortal || {}, { sendInvoiceToAccounting });
 
-async function openInvoicePrintPreviewFromAccounting(invoiceNumber, invoiceFileId = '') {
+async function openInvoicePrintPreviewFromAccounting(invoiceNumber, invoiceFileId = '', sale = {}) {
   switchMainTab('devis');
 
   await new Promise(resolve => setTimeout(resolve, 150));
@@ -1262,7 +1267,9 @@ async function openInvoicePrintPreviewFromAccounting(invoiceNumber, invoiceFileI
     return false;
   }
 
-  return await openPreview(invoiceNumber, invoiceFileId);
+  const opened = await openPreview(invoiceNumber, invoiceFileId, sale);
+  if (!opened) switchMainTab('compta');
+  return opened;
 }
 
 window.openInvoicePrintPreviewFromAccounting = openInvoicePrintPreviewFromAccounting;

@@ -614,7 +614,7 @@ async function loadInvoiceDriveFiles(showAlert401 = false) {
   }
 }
 
-async function openSalesInvoicePreview(invoiceNumber) {
+async function openSalesInvoicePreview(invoiceNumber, client = '', date = '') {
   const normalized = normalizeInvoiceNumberForDrive(invoiceNumber);
   if (!normalized) {
     alert('Aucun numéro de facture sur cette ligne.');
@@ -628,7 +628,7 @@ async function openSalesInvoicePreview(invoiceNumber) {
   const invoiceFile = getInvoiceDriveFileForNumber(normalized);
   const opener = window.parent?.openInvoicePrintPreviewFromAccounting;
   if (typeof opener === 'function') {
-    await opener(normalized, invoiceFile?.id || '');
+    await opener(normalized, invoiceFile?.id || '', { client, date });
     return;
   }
 
@@ -1904,7 +1904,7 @@ function renderSales() {
     rows: data.sales.map((row, i) => {
       const hasInvoiceNumber = String(row.invoiceNumber || '').trim();
       const invoiceButton = hasInvoiceNumber
-        ? `<button type="button" class="invoice-preview-btn" onclick="openSalesInvoicePreview('${escapeAttr(row.invoiceNumber || '')}')">Aperçu</button>`
+        ? `<button type="button" class="invoice-preview-btn" onclick="openSalesInvoicePreview('${escapeAttr(row.invoiceNumber || '')}', '${escapeAttr(row.client || '')}', '${escapeAttr(row.date || '')}')">Aperçu</button>`
         : '<span class="hint">&mdash;</span>';
       const lockedDec = getClosedVatDeclarationForDate(row.date || '');
       const locked = !!lockedDec;

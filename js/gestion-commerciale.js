@@ -919,11 +919,10 @@ function findOrCreateChantierProject(chantiersData, doc) {
   const clientRef = String(doc.clientNumber || '').trim();
   const fallbackClientSlug = chantierSlug(clientName || clientRef || clientId);
 
-  let project = BastProjectLinks.findProject(chantiersData.projects || [], doc, getClientTrackingKey);
-
-  if (!project && doc.chantierId) {
-    project = (chantiersData.projects || []).find(item => String(item.id || '') === String(doc.chantierId));
-  }
+  const matches = chantiersData.projects.filter(item => BastCrmModel.sameDocumentClient(item, doc));
+  let project = matches.find(item => item.id === doc.chantierId)
+    || BastProjectLinks.findProject(matches, doc, getClientTrackingKey)
+    || (matches.length === 1 ? matches[0] : null);
 
   if (!project) {
     project = {
@@ -1017,7 +1016,8 @@ function syncDocumentToChantiers(docKey) {
     clientRef: doc.clientNumber || '',
     siteName,
     suiviClientId: project.id,
-    chantierId: project.id
+    chantierId: project.id,
+    ...(docKey === 'invoice' ? { rawDocument: structuredClone(doc) } : {})
   };
 
   if (docKey === 'quote') {
@@ -1134,6 +1134,12 @@ function collectDocumentNumberCandidates() {
   (googleDriveFiles || []).forEach(file => {
     addDocumentNumberCandidate(candidates, file?.name, 'drive.name');
   });
+
+  for (const project of loadChantiersLocalData().projects) {
+    for (const item of project.linkedInvoices || []) {
+      addDocumentNumberCandidate(candidates, item.ref, 'suivi-client.invoice');
+    }
+  }
 
   Object.values(driveFileIndex || {}).forEach(meta => {
     addDocumentNumberCandidate(candidates, meta?.documentNumber, 'drive.index');
@@ -3122,12 +3128,11 @@ function invoiceFileMatchesNumber(file, invoiceNumber) {
   const wanted = normalizeInvoiceLookupValue(invoiceNumber);
   const fileName = String(file?.name || '');
   const fileNumber = normalizeInvoiceLookupValue(fileName);
-  return !!wanted && (fileNumber === wanted || fileName.toLowerCase().includes(wanted));
+  return !!wanted && /^facture-.+\.json$/i.test(fileName) && fileNumber === wanted;
 }
 
 async function findInvoiceDriveFileByNumber(invoiceNumber, preferredFileId = '') {
   if (!googleAccessToken) {
-    alert("Connecte Cloudflare depuis le portail BastCompta.");
     return null;
   }
 
@@ -3195,42 +3200,59 @@ function scheduleFullRenderAfterInvoiceOpen() {
   });
 }
 
-async function openInvoicePreviewByNumberFromDrive(invoiceNumber, preferredFileId = '') {
+async function openInvoicePreviewByNumberFromDrive(invoiceNumber, preferredFileId = '', sale = {}) {
   isOpeningInvoiceFromAccounting = true;
 
   try {
     const normalized = String(invoiceNumber || '').trim();
-    const file = await findInvoiceDriveFileByNumber(normalized, preferredFileId);
-    // Une facture déjà transférée peut encore être le document courant sans archive séparée.
-    if (!file && normalizeInvoiceLookupValue(data.invoice?.documentNumber) === normalizeInvoiceLookupValue(normalized)) {
+    const matches = doc => normalized && normalizeInvoiceLookupValue(doc?.documentNumber) === normalizeInvoiceLookupValue(normalized)
+      && (!sale.client || BastCrmModel.sameDocumentClient(doc, { clientName: sale.client }))
+      && (!sale.date || doc.date === sale.date);
+    let file;
+    let invoice;
+    try {
+      file = await findInvoiceDriveFileByNumber(normalized, preferredFileId);
+      if (file) invoice = (await fetchDriveFileParsed(file.id))?.invoice;
+    } catch (error) {
+      console.warn('Lecture de la facture Cloudflare impossible.', error);
+    }
+
+    if (!matches(invoice) && matches(data.invoice)) {
       activePage = 'invoice';
       renderInvoiceFirst();
       isOpeningInvoiceFromAccounting = false;
       return true;
     }
-    if (!file) {
-      isOpeningInvoiceFromAccounting = false;
-      alert(`Aucune facture trouvée sur Cloudflare pour le numéro ${normalized}.`);
-      return false;
+    if (!matches(invoice)) {
+      file = null;
+      const copies = loadChantiersLocalData().projects.flatMap(project =>
+        (project.linkedInvoices || []).map(item => item.rawDocument)
+      ).filter(doc => matches(doc) && Array.isArray(doc.lines));
+      const uniqueCopies = new Map(copies.map(doc => [JSON.stringify(doc), doc]));
+      if (uniqueCopies.size === 1) invoice = copies[0];
     }
-
-    const parsed = await fetchDriveFileParsed(file.id);
-    if (!parsed?.invoice) {
-      isOpeningInvoiceFromAccounting = false;
-      alert('Le fichier trouvé ne contient pas de facture valide.');
-      return false;
+    if (!matches(invoice) && googleAccessToken) {
+      try {
+        const sync = await driveFilesList({
+          spaces: 'appDataFolder',
+          q: `name='${getSyncDriveFileName()}' and trashed=false`,
+          fields: 'files(id,name)'
+        }, false);
+        const syncFile = sync?.result?.files?.[0];
+        if (syncFile) invoice = (await fetchDriveFileParsed(syncFile.id))?.invoice;
+      } catch (error) {
+        console.warn('Lecture de la copie de synchronisation impossible.', error);
+      }
     }
-
-    const loadedNumber = String(parsed.invoice?.documentNumber || '').trim();
-    if (normalized && loadedNumber && normalizeInvoiceLookupValue(loadedNumber) !== normalizeInvoiceLookupValue(normalized)) {
+    if (!matches(invoice)) {
       isOpeningInvoiceFromAccounting = false;
-      alert(`Le fichier trouvé (${file.name || file.id}) contient la facture ${loadedNumber}, pas ${normalized}.`);
+      alert(`Aucune copie exploitable de la facture ${normalized} pour cette écriture. Si tu as le fichier JSON d’origine, tu peux le réimporter depuis le Suivi client.`);
       return false;
     }
 
     // Ne remplace jamais tout "data" : seul le document demandé est chargé.
-    data.invoice = mergeDeep(structuredClone(defaultData.invoice), parsed.invoice);
-    selectedDriveFileId = file.id;
+    data.invoice = mergeDeep(structuredClone(defaultData.invoice), invoice);
+    selectedDriveFileId = file?.id || '';
     activePage = 'invoice';
     syncCommunicationFromInvoice(false);
 

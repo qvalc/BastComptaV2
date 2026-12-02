@@ -1618,6 +1618,7 @@ function renderFinanceTab(project) {
             <div class="inline-actions">
               <button class="small" onclick="openCrmDocumentLinkModal()">Charger docs client</button>
               <button class="small primary" onclick="openInvoiceJsonImport()">Ajouter une facture</button>
+              <button class="small" onclick="auditLinkedInvoices()">Vérifier les rattachements</button>
             </div>
           </div>
           ${renderMoneyTable(project.linkedInvoices, 'invoice')}
@@ -2620,14 +2621,7 @@ function documentTotals(doc) {
 }
 
 function clientMatchesProject(project, doc) {
-  const projectClientId = String(project.clientId || '').trim();
-  const projectRef = String(project.clientRef || '').trim();
-
-  const docClientId = String(doc.clientId || '').trim();
-  const docRef = String(doc.clientNumber || doc.clientRef || '').trim();
-
-  return (!!projectClientId && projectClientId === docClientId)
-    || (!!projectRef && projectRef === docRef);
+  return BastCrmModel.sameDocumentClient(project, doc);
 }
 
 function buildCrmDocEntry(docKey, doc, source, fileMeta = {}) {
@@ -2699,19 +2693,24 @@ async function getDriveCrmDocumentsForProject(project) {
     q: "mimeType='application/json' and trashed=false",
     orderBy: 'modifiedTime desc',
     pageSize: 100,
-    fields: 'files(id, name, modifiedTime)'
+    fields: 'nextPageToken,files(id, name, modifiedTime)'
   }, false);
   if (!list) return [];
-  const files = (list.result.files || []).filter(file => /^(devis|facture|rappel)-.+\.json$/i.test(file.name || ''));
+  const files = (list.result.files || []).filter(file => project
+    ? /^(devis|facture|rappel)-.+\.json$/i.test(file.name || '')
+    : /^facture-.+\.json$/i.test(file.name || '') || file.name === CRM_DRIVE_SYNC_FILE_NAME);
   const docs = [];
   for (const file of files) {
     const parsed = await fetchDriveJson(file.id);
     if (!parsed) continue;
     const lowerName = String(file.name || '').toLowerCase();
-    const keys = lowerName.startsWith('devis-') ? ['quote'] : lowerName.startsWith('facture-') ? ['invoice'] : lowerName.startsWith('rappel-') ? ['reminder'] : [];
+    const keys = lowerName.startsWith('devis-') ? ['quote'] : lowerName.startsWith('rappel-') ? ['reminder'] : ['invoice'];
     for (const key of keys) {
-      const entry = buildCrmDocEntry(key, parsed[key] || {}, 'Cloudflare', file);
-      if (entry && clientMatchesProject(project, entry)) docs.push(entry);
+      const entry = buildCrmDocEntry(key, parsed[key] || {}, 'Cloudflare',
+        file.name === CRM_DRIVE_SYNC_FILE_NAME ? {} : file);
+      if (key === 'invoice' && lowerName.startsWith('facture-') &&
+        normalizeLinkKey(file.name.slice(8, -5)) !== normalizeLinkKey(entry?.ref)) continue;
+      if (entry && (!project || clientMatchesProject(project, entry))) docs.push(entry);
     }
   }
   return docs;
@@ -2815,7 +2814,7 @@ function removeDocumentFromOtherProjects(currentProjectId, type, ref) {
   });
 }
 
-async function toggleCrmDocumentLink(type, ref, checked, targetProjectId = selectedProjectId, forcedDoc = null) {
+async function toggleCrmDocumentLink(type, ref, checked, targetProjectId = selectedProjectId, forcedDoc = null, persist = true) {
   const project = data.projects.find(item => item.id === targetProjectId);
   if (!project) return;
 
@@ -2898,8 +2897,88 @@ async function toggleCrmDocumentLink(type, ref, checked, targetProjectId = selec
   }
 
   project.updatedAt = new Date().toISOString();
-  await saveData(false);
-  renderMain();
+  if (persist) {
+    await saveData(false);
+    renderMain();
+  }
+}
+
+async function auditLinkedInvoices() {
+  notify('Vérification des factures de toutes les fiches client…');
+  let sales = [];
+  try {
+    const key = window.BastComptaStorageKeys?.accounting || 'comptabilite-local-v1';
+    sales = JSON.parse(localStorage.getItem(key) || '{}').sales || [];
+  } catch (error) {
+    console.warn('Journal des ventes indisponible.', error);
+  }
+
+  let archived = [];
+  try {
+    archived = (await getDriveCrmDocumentsForProject(null)).filter(doc => doc.key === 'invoice');
+  } catch (error) {
+    console.warn('Vérification des archives Cloudflare incomplète.', error);
+  }
+
+  const links = new Map();
+  const copies = [...archived, buildCrmDocEntry('invoice', loadDevisFactureData().invoice, 'localStorage')];
+  for (const project of data.projects) {
+    for (const item of project.linkedInvoices || []) {
+      const key = normalizeLinkKey(item.ref);
+      if (!key) continue;
+      if (!links.has(key)) links.set(key, []);
+      links.get(key).push({ project, item });
+      if (item.rawDocument) copies.push(buildCrmDocEntry('invoice', item.rawDocument, item.source, {
+        id: item.fileId, name: item.fileName
+      }));
+    }
+  }
+
+  const corrections = [];
+  const unresolved = [];
+  for (const [key, entries] of links) {
+    const rows = sales.filter(row => normalizeLinkKey(row.invoiceNumber) === key && row.client);
+    const candidates = copies.filter(doc => doc && normalizeLinkKey(doc.ref) === key && Array.isArray(doc.rawDocument.lines));
+    const valid = candidates.filter(doc => {
+      if (!rows.length) return true;
+      const total = rows.reduce((sum, row) => sum + Number(row.tvac), 0);
+      return rows.every(row => clientMatchesProject({ clientName: row.client }, doc) && (!row.date || row.date === doc.date))
+        && Math.abs(total - doc.tvac) <= 0.02;
+    });
+    const doc = valid[0];
+    const suspect = entries.length > 1 || entries.some(({ project, item }) =>
+      rows.some(row => !clientMatchesProject(project, { clientName: row.client }) || (row.date && item.date !== row.date))
+      || candidates.some(copy => !clientMatchesProject(project, copy)));
+    if (!suspect) continue;
+
+    if (!doc || valid.some(copy => !clientMatchesProject(copy, doc) || copy.date !== doc.date || copy.tvac !== doc.tvac)) {
+      unresolved.push(entries[0].item.ref);
+      continue;
+    }
+    const projects = data.projects.filter(project => clientMatchesProject(project, doc));
+    const clients = getAllCrmClients().filter(client => clientMatchesProject({
+      clientId: client.id, clientName: client.name, clientRef: client.clientNumber
+    }, doc));
+    if (projects.length === 1 || (!projects.length && clients.length === 1)) {
+      corrections.push({ doc, project: projects[0], client: clients[0] });
+    } else {
+      unresolved.push(doc.ref);
+    }
+  }
+
+  const pending = unresolved.length ? `À vérifier avec la pièce d’origine : ${unresolved.join(', ')}.` : '';
+  if (!corrections.length) {
+    notify(pending || 'Aucun rattachement incohérent détecté dans les sources disponibles.');
+    return;
+  }
+  const details = corrections.map(({ doc }) => `${doc.ref} → ${doc.clientName}`).join('\n');
+  if (!confirm([`Appliquer les corrections suivantes ?\n${details}`, pending].filter(Boolean).join('\n\n'))) return;
+  for (const { doc, project, client } of corrections) {
+    const target = project || getOrCreateProjectForCrmClient(client);
+    await toggleCrmDocumentLink('invoice', doc.ref, true, target.id, doc, false);
+  }
+  const saved = await saveData(true);
+  if (saved && pending) notify(pending);
 }
 
 async function linkAllClientCrmDocuments() {
@@ -3104,6 +3183,11 @@ async function importInvoiceJsonToCurrentClient(event) {
 
     if (!doc || !doc.documentNumber) {
       notify("Ce fichier n'est pas une facture JSON valide.");
+      return;
+    }
+
+    if (!clientMatchesProject(project, doc)) {
+      notify('Cette facture appartient à un autre client. Ouvre sa fiche pour l’importer.');
       return;
     }
 

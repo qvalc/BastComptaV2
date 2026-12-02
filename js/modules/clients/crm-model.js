@@ -33,5 +33,13 @@
     return !!(aRef && bRef && aRef === bRef) || trackingKey(a) === trackingKey(b);
   }
   const label = client => [client?.name || 'Client sans nom', client?.email || '', client?.clientNumber ? `N° ${client.clientNumber}` : ''].filter(Boolean).join(' — ');
-  global.BastCrmModel = Object.freeze({ sanitizeEmail, slug, empty, normalize, sort, trackingKey, matchIdentity, label });
+  function sameDocumentClient(a, b) {
+    const aId = clean(a.clientId), bId = clean(b.clientId);
+    if (aId && bId) return aId === bId;
+    const aRef = clean(a.clientNumber || a.clientRef), bRef = clean(b.clientNumber || b.clientRef);
+    if (aRef && bRef) return aRef === bRef;
+    const aName = slug(a.clientName), bName = slug(b.clientName);
+    return !!aName && aName === bName;
+  }
+  global.BastCrmModel = Object.freeze({ sanitizeEmail, slug, empty, normalize, sort, trackingKey, matchIdentity, sameDocumentClient, label });
 })(globalThis);
