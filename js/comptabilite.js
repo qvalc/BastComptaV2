@@ -625,7 +625,7 @@ async function openSalesInvoicePreview(invoiceNumber, client = '', date = '') {
     try {
       const file = await findSalesInvoicePdf({ invoiceNumber: normalized, client, date });
       if (file) {
-        await openPurchasePdf(file.id);
+        await openSalesInvoicePdf(file, normalized);
         return;
       }
     } catch (error) {
@@ -648,6 +648,44 @@ async function openSalesInvoicePreview(invoiceNumber, client = '', date = '') {
 }
 
 window.openSalesInvoicePreview = openSalesInvoicePreview;
+
+async function openSalesInvoicePdf(file, invoiceNumber) {
+  const blob = await BastPurchasePdfDrive.download({
+    fileId: file.id,
+    accessToken: googleAccessToken,
+    fetchDrive: googleDriveFetch
+  });
+  if (!blob) throw new Error('PDF Cloudflare indisponible.');
+  const pdf = blob.type === 'application/pdf' ? blob : new Blob([blob], { type: 'application/pdf' });
+  const url = URL.createObjectURL(pdf);
+  const dialog = document.createElement('dialog');
+  dialog.style.width = 'min(940px, 92vw)';
+  dialog.style.maxWidth = '92vw';
+  dialog.setAttribute('aria-label', `Facture ${invoiceNumber}`);
+
+  const title = document.createElement('h2');
+  title.textContent = `Facture ${invoiceNumber}`;
+  const download = document.createElement('a');
+  download.href = url;
+  download.download = `${invoiceNumber}.pdf`;
+  download.textContent = 'Télécharger le PDF';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = 'Fermer';
+  close.style.marginLeft = '1em';
+  close.addEventListener('click', () => dialog.close());
+  const preview = document.createElement('iframe');
+  preview.title = `PDF de la facture ${invoiceNumber}`;
+  preview.src = url;
+  preview.style.cssText = 'display:block;width:100%;height:72vh;border:0;margin-top:1em';
+  dialog.append(title, download, close, preview);
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    URL.revokeObjectURL(url);
+  }, { once: true });
+  document.body.append(dialog);
+  dialog.showModal();
+}
 
 function salesInvoicePdfName(row) {
   const { sanitizeNamePart } = BastPurchasePdfDrive;
