@@ -671,13 +671,32 @@ async function downloadSalesInvoicePdf(rowIndex) {
       alert('Aucun PDF original n’est rattaché à cette facture.');
       return;
     }
-    const blob = await BastPurchasePdfDrive.download({
-      fileId: file.id,
-      accessToken: googleAccessToken,
-      fetchDrive: googleDriveFetch
-    });
-    if (!blob) throw new Error('PDF Cloudflare indisponible.');
-    BastFileUtils.downloadBlob(blob, `${normalizeInvoiceNumberForDrive(row.invoiceNumber)}.pdf`);
+    await downloadInvoicePdf(file.id, `${normalizeInvoiceNumberForDrive(row.invoiceNumber)}.pdf`);
+  } catch (error) {
+    console.error(error);
+    alert('Impossible de télécharger le PDF de cette facture.');
+  }
+}
+
+async function downloadInvoicePdf(fileId, fileName) {
+  const blob = await BastPurchasePdfDrive.download({
+    fileId,
+    accessToken: googleAccessToken,
+    fetchDrive: googleDriveFetch
+  });
+  if (!blob) throw new Error('PDF Cloudflare indisponible.');
+  BastFileUtils.downloadBlob(blob, fileName);
+}
+
+async function downloadPurchaseInvoicePdf(rowIndex) {
+  const row = data.purchases[rowIndex];
+  if (!row?.pdfFileId || !googleAccessToken) {
+    alert('Connecte Cloudflare depuis le portail BastCompta pour télécharger le PDF rattaché.');
+    return;
+  }
+  try {
+    const file = getPurchasePdfFileById(row.pdfFileId);
+    await downloadInvoicePdf(row.pdfFileId, file?.name || row.pdfFileName || 'facture-achat.pdf');
   } catch (error) {
     console.error(error);
     alert('Impossible de télécharger le PDF de cette facture.');
@@ -2042,7 +2061,7 @@ function renderSales() {
     rows: data.sales.map((row, i) => {
       const hasInvoiceNumber = String(row.invoiceNumber || '').trim();
       const invoiceButton = hasInvoiceNumber
-        ? `<div class="sales-invoice-actions">
+        ? `<div class="invoice-actions">
              <button type="button" class="invoice-action-icon-btn" data-bast-iconified="1" title="Aperçu" aria-label="Aperçu" onclick="openSalesInvoicePreview('${escapeAttr(row.invoiceNumber || '')}', '${escapeAttr(row.client || '')}', '${escapeAttr(row.date || '')}')"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg></button>
              <button type="button" class="invoice-action-icon-btn" data-bast-iconified="1" title="Télécharger le PDF" aria-label="Télécharger le PDF" onclick="downloadSalesInvoicePdf(${i})"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></button>
              <button type="button" class="invoice-action-icon-btn" data-bast-iconified="1" title="Rattacher un PDF" aria-label="Rattacher un PDF" onclick="pickSalesInvoicePdf(${i})"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9m-6 12 8-8"/></svg></button>
@@ -2153,6 +2172,7 @@ function renderPurchases() {
                   <td>
   ${linkedPdf
         ? `
+        <div class="invoice-actions">
         <button
           type="button"
           class="invoice-action-icon-btn" data-bast-iconified="1"
@@ -2162,6 +2182,8 @@ function renderPurchases() {
         >
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg>
         </button>
+        <button type="button" class="invoice-action-icon-btn" data-bast-iconified="1" title="Télécharger le PDF" aria-label="Télécharger le PDF" onclick="downloadPurchaseInvoicePdf(${i})"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></button>
+        </div>
       `
         : `
         <button
