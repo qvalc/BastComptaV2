@@ -1998,6 +1998,8 @@ function renderPages() {
         ${renderGoogleDrive()}
         ${renderSettings()}
       `;
+  const importForm=document.getElementById('loanImportForm');
+  if(importForm)updateLoanDates(importForm);
   restoreInput?.();
 }
 
@@ -2697,6 +2699,7 @@ function readLoanEditor() {
   if(!form || !loanEditor)return;
   const values=new FormData(form),next=loanEditor.value;
   for(const key of ['label','startDate','endDate','initialCapital','professionalPercent','outstandingDate','outstandingCapital','scheduleConfirmedThrough'])next[key]=String(values.get(key) ?? '');
+  next.policies=(next.policies||[]).map((_,i)=>({label:values.get('policy'+i),premium:values.get('premium'+i),period:values.get('period'+i)}));
   next.payments=(next.payments||[]).map((payment,index)=>({...payment,...Object.fromEntries(['date','total','capital','interest','insurance'].map(key=>[key,String(values.get('p'+index+'-'+key) ?? '')])),planned:values.get('p'+index+'-planned')==='on'}));
 }
 function addLoanPayment(planned=false) {readLoanEditor();loanEditor.value.payments.push({date:'',total:'',capital:'',interest:'',insurance:'',planned});render();}
@@ -2706,6 +2709,10 @@ async function saveLoanEditor(event) {
   if(!loan.label.trim() || !loan.startDate || BastLoans.amount(loan.initialCapital)===null || BastLoans.amount(loan.professionalPercent)===null || Number(loan.professionalPercent)>100){alert('Renseignez le libellé, la date, le capital initial et la part professionnelle (0 à 100 %).');return;}
   if(loan.endDate && loan.endDate<loan.startDate){alert('La fin du prêt doit être postérieure au début.');return;}
   if((loan.payments||[]).some(p=>!p.planned&&p.date>BastLoans.today())){alert('Une mensualité future doit être marquée comme prévue, pas comme payée.');return;}
+  if(loan.payments.some(p=>p.bankBalance!=null)){
+    const check=BastLoans.position({...loan,outstandingDate:'',scheduleConfirmedThrough:loan.endDate,payments:loan.payments.map(p=>({...p,planned:false}))},loan.endDate);
+    if(!check.complete||check.capital!==0)return alert('Ces modifications ne correspondent plus aux soldes du tableau bancaire.');
+  }
   if(loanEditor.index<0)data.loans.push(loan);else data.loans[loanEditor.index]=loan;
   loanEditor=null;notifyPortalBusinessChange('Emprunt modifié');
   localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
@@ -2723,6 +2730,7 @@ function renderLoanEditor() {
     <div class="loan-fields">${field('Libellé de l’emprunt','label','text')}${field('Date de début du prêt','startDate','date')}${field('Date de fin prévue du prêt','endDate','date')}${field('Capital initial total emprunté','initialCapital')}${field('Part professionnelle (%)','professionalPercent')}</div>
     <h4>Solde communiqué par la banque (facultatif)</h4><div class="loan-fields">${field('Date du capital restant dû','outstandingDate','date')}${field('Capital restant dû total','outstandingCapital')}</div>
     <p class="hint">Ce solde doit correspondre à la date du bilan. Sinon, complétez les remboursements et confirmez leur exhaustivité ci-dessous. Un champ vide signifie inconnu, pas zéro.</p>
+    ${renderLoanPolicies(v)}
     <h4>Remboursements</h4><div style="overflow:auto"><table><thead><tr>${['Date','Mensualité totale','Capital remboursé','Intérêts','Assurance / frais','Échéance prévue (non payée)'].map(s=>`<th>${s}</th>`).join('')}</tr></thead><tbody>${(v.payments||[]).map((p,i)=>`<tr>${['date','total','capital','interest','insurance'].map(key=>`<td><input aria-label="${({date:'Date mensualité',total:'Mensualité totale',capital:'Capital mensualité',interest:'Intérêts mensualité',insurance:'Assurance mensualité'})[key]} ${i+1}" type="${key==='date'?'date':'number'}" ${key==='date'?'':'min="0" step="0.01"'} name="p${i}-${key}" value="${escapeAttr(p[key] ?? '')}"></td>`).join('')}<td><input aria-label="Échéance prévue ${i+1}" type="checkbox" name="p${i}-planned" ${p.planned?'checked':''}></td></tr>`).join('')}</tbody></table></div>
     <button type="button" onclick="addLoanPayment()">Ajouter un paiement effectué</button> <button type="button" onclick="addLoanPayment(true)">Ajouter une échéance prévue</button>
     <div class="loan-fields">${field('Tableau bancaire saisi et vérifié jusqu’au','scheduleConfirmedThrough','date')}</div>
@@ -2731,12 +2739,12 @@ function renderLoanEditor() {
 }
 function renderLoans() {
   const t=totals(),loans=t.loanSummary;
-  return `<section class="page ${activePage==='loans'?'active':''}"><div class="card"><div class="section-head"><h2>Emprunts</h2><button type="button" onclick="startLoanEditor()">Ajouter un emprunt</button></div>
+  return `<section class="page ${activePage==='loans'?'active':''}"><div class="card"><div class="section-head"><h2>Emprunts</h2><button type="button" ${loanPreview||loanEditor?"disabled":""} onclick="startLoanEditor()">Ajouter un emprunt</button></div>
     <div class="loan-date-settings"><label class="loan-auto-date"><input aria-label="Date du bilan automatique" type="checkbox" ${!data.settings.balanceDate?'checked':''} onchange="setField('settings.balanceDate',this.checked ? '' : '${escapeAttr(loans.asOf)}')"> Date automatique à chaque ouverture (heure de Belgique)</label><label>Date du bilan<input aria-label="Date du bilan" type="date" value="${escapeAttr(loans.asOf)}" onchange="setField('settings.balanceDate',this.value)"></label></div>
     <p class="hint">L’actif déjà limité à la part professionnelle n’est pas réduit une seconde fois. Seule la part professionnelle du capital restant dû confirmé est ajoutée au passif. Les mensualités ne sont pas déduites automatiquement de la banque ni reprises automatiquement dans les charges : rapprochez ces mouvements avec vos écritures existantes.</p>
-    ${(data.loans||[]).map((loan,i)=>{const p=loans.positions[i],timeline=BastLoans.timeline(loan,loans.asOf);return `<div class="card"><h3>${escapeHtml(loan.label || 'Emprunt')}</h3><div class="kv"><span>Capital initial total / part professionnelle</span><strong>${loan.initialCapital===''?'À compléter':money(loan.initialCapital)} / ${escapeHtml(loan.professionalPercent ?? '')} %</strong></div><div class="kv"><span>Dette professionnelle au ${escapeHtml(loans.asOf)}</span><strong>${p.complete?money(p.professionalCapital):'À compléter'}</strong></div><p class="hint">${escapeHtml(p.reason)}</p><div class="kv"><span>Fin prévue du prêt</span><strong>${escapeHtml(timeline.endDate || 'À renseigner')}</strong></div>${timeline.termReached?'<p class="hint">Terme prévu atteint : vérifiez le solde et les derniers paiements. Le prêt n’est pas clôturé automatiquement.</p>':''}<p class="hint">${timeline.awaitingConfirmation} échéance(s) arrivée(s) à terme, à confirmer.${timeline.nextDue?' Prochaine échéance prévue : '+escapeHtml(timeline.nextDue):''}</p>${timeline.projection?.complete?`<div class="kv"><span>Dette professionnelle théorique selon le tableau bancaire</span><strong>${money(timeline.projection.professionalCapital)}</strong></div><p class="hint">Projection uniquement, sans effet sur le passif confirmé, la banque ou les charges.</p>`:timeline.projection?'<p class="hint">Projection à compléter avec les montants du tableau bancaire.</p>':''}<button type="button" onclick="startLoanEditor(${i})">Modifier l’emprunt</button></div>`;}).join('') || '<p>Aucun emprunt renseigné.</p>'}
+    ${(data.loans||[]).map((loan,i)=>{const p=loans.positions[i],timeline=BastLoans.timeline(loan,loans.asOf);return `<div class="card"><h3>${escapeHtml(loan.label || 'Emprunt')}</h3><div class="kv"><span>Capital initial total / part professionnelle</span><strong>${loan.initialCapital===''?'À compléter':money(loan.initialCapital)} / ${escapeHtml(loan.professionalPercent ?? '')} %</strong></div><div class="kv"><span>Dette professionnelle au ${escapeHtml(loans.asOf)}</span><strong>${p.complete?money(p.professionalCapital):'À compléter'}</strong></div><p class="hint">${escapeHtml(p.reason)}</p><div class="kv"><span>Fin prévue du prêt</span><strong>${escapeHtml(timeline.endDate || 'À renseigner')}</strong></div>${timeline.termReached?'<p class="hint">Terme prévu atteint : vérifiez le solde et les derniers paiements. Le prêt n’est pas clôturé automatiquement.</p>':''}<p class="hint">${timeline.awaitingConfirmation} échéance(s) arrivée(s) à terme, à confirmer.${timeline.nextDue?' Prochaine échéance prévue : '+escapeHtml(timeline.nextDue):''}</p>${timeline.projection?.complete?`<div class="kv"><span>Dette professionnelle théorique selon le tableau bancaire</span><strong>${money(timeline.projection.professionalCapital)}</strong></div><p class="hint">Projection uniquement, sans effet sur le passif confirmé, la banque ou les charges.</p>`:timeline.projection?'<p class="hint">Projection à compléter avec les montants du tableau bancaire.</p>':''}<p>Assurance / frais inclus sur l’échéancier saisi : ${money((loan.payments||[]).reduce((sum,p)=>sum+Number(p.insurance||0),0))}</p>${(loan.policies||[]).map(policy=>`<p>Assurance séparée · ${escapeHtml(policy.label)} · ${money(policy.premium)} · ${escapeHtml(policy.period)}</p>`).join("")}<button type="button" ${loanPreview||loanEditor?"disabled":""} onclick="startLoanEditor(${i})">Modifier l’emprunt</button></div>`;}).join('') || '<p>Aucun emprunt renseigné.</p>'}
     <div class="kv"><span>Dette professionnelle confirmée</span><strong>${money(loans.confirmedProfessionalDebt)}${loans.incomplete?' + à compléter':''}</strong></div>
-    </div>${renderLoanEditor()}</section>`;
+    </div>${renderLoanImport()}${renderLoanEditor()}</section>`;
 }
 function renderAmortizationCheck() {
   const check=BastFixedAssets.reconcile({investments:data.investments,assets:data.assets,currentYear:parseInt(data.company.period,10)||new Date().getFullYear()});

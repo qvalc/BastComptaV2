@@ -24,7 +24,12 @@
     for(const p of payments){
       const capital=amount(p.capital),interest=amount(p.interest),insurance=amount(p.insurance),total=amount(p.total);
       if(p.date<loan.startDate||[capital,interest,insurance,total].some(x=>x===null)||Math.abs(round(capital+interest+insurance)-total)>0.011)return {...result,reason:'Ventilation capital / intérêts / assurance à compléter'};
-      repaid+=capital;
+      repaid=round(repaid+capital);
+      if(p.bankBalance!=null){
+        const balance=amount(p.bankBalance);
+        if(balance===null||Math.abs(round(initial-repaid)-balance)>0.011)return {...result,reason:'Solde bancaire incohérent'};
+        repaid=round(initial-balance);
+      }
     }
     if(repaid>initial+0.001)return {...result,reason:'Capital remboursé supérieur au capital initial'};
     const remaining=round(initial-repaid);

@@ -47,9 +47,11 @@ test('the new loan editor opens without selecting a nonexistent loan and keeps u
   const source=readFileSync(new URL('../js/comptabilite.js',import.meta.url),'utf8');
   const code=source.slice(source.indexOf('function startLoanEditor('),source.indexOf('function renderBalance()'));
   const context=vm.createContext({crypto,structuredClone,data:{loans:[]},render(){},escapeAttr:s=>String(s),escapeHtml:s=>String(s),money:s=>String(s)});
+  vm.runInContext(readFileSync(new URL('../js/modules/accounting/loan-editor.js',import.meta.url),'utf8'),context);
   vm.runInContext('let loanEditor=null;'+code,context);
   vm.runInContext('startLoanEditor()',context);
   const html=vm.runInContext('renderLoanEditor()',context);
+  assert.match(html,/Ajouter une assurance séparée/);
   assert.match(html,/Nouvel emprunt/);assert.match(html,/name="initialCapital"[^>]*value=""/);
   assert.match(html,/name="professionalPercent"[^>]*value=""/);
   assert.match(html,/name="outstandingCapital"[^>]*value=""/);
