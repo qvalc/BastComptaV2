@@ -69,3 +69,16 @@ assert.equal(debtResult.estimatedProfit,exempt.estimatedProfit);
 withLoan.loans[0].outstandingCapital='';
 const incomplete=summary.summarize({data:withLoan,currentYear:2026});
 assert.equal(incomplete.loanSummary.incomplete,1);
+
+const financed={startDate:'2025-11-01',privateDeposit:400,initialCapital:1000,professionalPercent:50,fundingMode:'reimbursed',scheduleConfirmedThrough:'2026-12-31',
+  payments:['2025-12-01','2026-01-01','2026-02-01'].map((date,i)=>({date,capital:100.01,total:120,interest:17.99,insurance:2,planned:i===2}))};
+const getFunding=year=>summary.summarize({data:{loans:[financed],settings:{balanceDate:year+'-12-31'}},currentYear:year});
+assert.equal(getFunding(2025).loanContributions,260);
+assert.equal(getFunding(2026).ownerAccountBalance,60);
+assert.equal(getFunding(2026).loanInsurance,1);
+assert.equal(getFunding(2026).loanInterest,8.99);
+assert.equal(getFunding(2026).estimatedProfit,-9.99);
+assert.equal(getFunding(2026).loanContributions,60);
+financed.fundingMode='manual';
+assert.equal(getFunding(2026).loanContributions,0);
+assert.equal(getFunding(2026).estimatedProfit,0);

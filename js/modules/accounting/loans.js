@@ -68,5 +68,36 @@
     result.share=round(result.total*Number(loan.professionalPercent)/100);
     return result;
   }
-  global.BastLoans=Object.freeze({amount,today,balanceDate,position,summarize,timeline,repayment});
+  function funding(loan,asOf){
+    const year=asOf.slice(0,4);
+    const share=amount(loan.professionalPercent);
+    const empty={deposit:0,instalments:0,interest:0,insurance:0};
+    if(share===null||share>100||!date(loan.startDate)||loan.startDate>asOf)return empty;
+    const prorate=cents=>Math.round(cents*share/100);
+    const cents=value=>Math.round(Number(value)*100);
+    const deposit=loan.startDate.startsWith(year)&&amount(loan.privateDeposit)!==null?prorate(cents(loan.privateDeposit)):0;
+    const result={...empty,deposit:deposit/100};
+    if(!['private','reimbursed'].includes(loan.fundingMode))return result;
+    let balance=cents(loan.initialCapital),paid=0,insurance=0,principal=0;
+    if(amount(loan.initialCapital)===null)return {...result,incomplete:true};
+    const sorted=[...(loan.payments||[])].sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+    for(const p of sorted){
+      if(p.planned||p.date>asOf)continue;
+      if(!date(p.date)||p.date<loan.startDate||[p.total,p.capital,p.interest,p.insurance].some(x=>amount(x)===null)
+        ||Math.abs(cents(p.total)-cents(p.capital)-cents(p.interest)-cents(p.insurance))>1)return {...result,incomplete:true};
+      const next=p.bankBalance==null?balance-cents(p.capital):cents(p.bankBalance);
+      if(!Number.isFinite(next)||next<0||Math.abs(balance-next-cents(p.capital))>1)return {...result,incomplete:true};
+      if(p.date.startsWith(year)){
+        paid+=cents(p.total);
+        insurance+=cents(p.insurance);
+        principal+=prorate(balance)-prorate(next);
+      }
+      balance=next;
+    }
+    // Allocate cents against the change in rounded professional debt.
+    const interest=prorate(paid)-principal-prorate(insurance);
+    if(interest<0)return {...result,incomplete:true};
+    return {...result,instalments:prorate(paid)/100,interest:interest/100,insurance:prorate(insurance)/100};
+  }
+  global.BastLoans=Object.freeze({amount,today,balanceDate,position,summarize,timeline,repayment,funding});
 })(globalThis);

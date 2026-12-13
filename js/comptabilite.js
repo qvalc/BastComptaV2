@@ -2419,7 +2419,7 @@ function renderLosses() {
     footer: `
       <div class="kv"><span>Cotisations sociales</span><span>${money(t.socialContributionsTotal)}</span></div>
       <div class="kv"><span>64 – Taxes sans TVA récupérable</span><span>${money(t.otherTaxesTotal)}</span></div>
-      <div class="kv"><span>65 – Frais financiers / banque</span><span>${money(t.financialChargesTotal)}</span></div>
+      <div class="kv"><span>65 – Frais financiers / banque</span><span>${money(t.financialChargesTotal-t.loanInterest)}</span></div>
       <div class="kv"><span>66 – Charges exceptionnelles</span><span>${money(t.exceptionalChargesTotal)}</span></div>
       <div class="kv"><span>Total onglet</span><span>${money(t.lossesTotal)}</span></div>
     `
@@ -2582,7 +2582,8 @@ function renderPrivateMovements() {
       <div class="kv"><span>Régularisations historiques</span><span>${money(regularizations)}</span></div>
       <div class="kv"><span>Apports / remboursements privés de l'exercice</span><span>${money(additions)}</span></div>
       <div class="kv"><span>Solde compte exploitant reporté</span><span>${money(t.ownerAccountCarryover)}</span></div>
-      <div class="kv"><span><strong>Prélèvements de l'exploitant au passif</strong></span><span><strong>${money(t.ownerAccountBalance)}</strong></span></div>
+      <div class="kv"><span>Apports privés sur emprunts de l’exercice</span><span>${money(t.loanContributions)}</span></div>
+      <div class="kv"><span><strong>Compte de l’exploitant au passif</strong></span><span><strong>${money(t.ownerAccountBalance)}</strong></span></div>
     `
   });
 }
@@ -2634,7 +2635,7 @@ function renderResult() {
                   <tr>
                     <td rowspan="7" style="background:${excessSocialRefund > 0 ? '#ecfdf5' : '#f8fafc'};${excessSocialRefund > 0 ? ' font-weight:700;' : ''}">${excessSocialRefund > 0 ? `Excédent remboursement cotisations : ${money(excessSocialRefund)}` : ''}</td>
                     <td>61 – Frais de fonctionnement / Frais généraux</td>
-                    <td style="text-align:right;">${money(t.purchasesGeneralNet)}</td>
+                    <td style="text-align:right;">${money(t.purchasesGeneralNet+t.loanInsurance)}</td>
                   </tr>
                   <tr>
                     <td>62 – Rémunérations</td>
@@ -2659,7 +2660,7 @@ function renderResult() {
                   <tr style="background:#f1f5f9; font-weight:700;">
                     <td style="text-align:right;">Total :</td>
                     <td style="text-align:right;">${money(
-    t.purchasesMerchandiseNet + t.purchasesGeneralNet + t.yearlyAmort
+    t.purchasesMerchandiseNet + t.purchasesGeneralNet + t.loanInsurance + t.yearlyAmort
     + t.otherTaxesTotal + t.financialChargesTotal + t.exceptionalChargesTotal
   )}</td>
                   </tr>
@@ -2698,7 +2699,7 @@ function readLoanEditor() {
   const form=document.getElementById('loanEditorForm');
   if(!form || !loanEditor)return;
   const values=new FormData(form),next=loanEditor.value;
-  for(const key of ['label','startDate','endDate','initialCapital','professionalPercent','outstandingDate','outstandingCapital','scheduleConfirmedThrough'])next[key]=String(values.get(key) ?? '');
+  for(const key of ['label','startDate','endDate','initialCapital','professionalPercent','privateDeposit','fundingMode','outstandingDate','outstandingCapital','scheduleConfirmedThrough'])next[key]=String(values.get(key) ?? '');
   next.policies=(next.policies||[]).map((_,i)=>({label:values.get('policy'+i),premium:values.get('premium'+i),period:values.get('period'+i)}));
   next.payments=(next.payments||[]).map((payment,index)=>({...payment,...Object.fromEntries(['date','total','capital','interest','insurance'].map(key=>[key,String(values.get('p'+index+'-'+key) ?? '')])),planned:values.get('p'+index+'-planned')==='on'}));
 }
@@ -2713,6 +2714,7 @@ async function saveLoanEditor(event) {
     const check=BastLoans.position({...loan,outstandingDate:'',scheduleConfirmedThrough:loan.endDate,payments:loan.payments.map(p=>({...p,planned:false}))},loan.endDate);
     if(!check.complete||check.capital!==0)return alert('Ces modifications ne correspondent plus aux soldes du tableau bancaire.');
   }
+  if(BastLoans.funding(loan,BastLoans.today()).incomplete)return alert('Vérifiez les paiements financés à titre privé avant enregistrement.');
   if(loanEditor.index<0)data.loans.push(loan);else data.loans[loanEditor.index]=loan;
   loanEditor=null;notifyPortalBusinessChange('Emprunt modifié');
   localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
@@ -2728,6 +2730,12 @@ function renderLoanEditor() {
   const field=(label,key,type='number')=>`<label>${label}<input aria-label="${label}" name="${key}" type="${type}" ${type==='number'?'min="0" step="0.01"':''} value="${escapeAttr(v[key] ?? '')}"></label>`;
   return `<form id="loanEditorForm" class="card" oninput="readLoanEditor()" onsubmit="saveLoanEditor(event)"><h3>${loanEditor.index<0?'Nouvel emprunt':'Modifier l’emprunt'}</h3>
     <div class="loan-fields">${field('Libellé de l’emprunt','label','text')}${field('Date de début du prêt','startDate','date')}${field('Date de fin prévue du prêt','endDate','date')}${field('Capital initial total emprunté','initialCapital')}${field('Part professionnelle (%)','professionalPercent')}</div>
+    <h4>Financement privé</h4>
+    <div class="loan-fields">${field('Apport privé initial total (€)','privateDeposit')}
+      <label>Financement des mensualités<select name="fundingMode">
+      ${[['manual','Compte professionnel / gestion manuelle'],['private','Compte privé'],['reimbursed','Compte professionnel remboursé intégralement par le privé']].map(([key,title])=>`<option value="${key}" ${v.fundingMode===key?'selected':''}>${title}</option>`).join('')}</select></label>
+    </div>
+    <p class="hint">L’apport initial est repris au début du prêt, au prorata professionnel. En financement privé, confirmer une mensualité confirme aussi son financement personnel intégral. La part professionnelle alimente le compte de l’exploitant et les intérêts et primes incluses passent en charges. Ne les encodez pas une seconde fois. Aucun mouvement bancaire automatique.</p>
     <h4>Solde communiqué par la banque (facultatif)</h4><div class="loan-fields">${field('Date du capital restant dû','outstandingDate','date')}${field('Capital restant dû total','outstandingCapital')}</div>
     <p class="hint">Ce solde doit correspondre à la date du bilan. Sinon, complétez les remboursements et confirmez leur exhaustivité ci-dessous. Un champ vide signifie inconnu, pas zéro.</p>
     ${renderLoanPolicies(v)}
@@ -2736,6 +2744,14 @@ function renderLoanEditor() {
     <div class="loan-fields">${field('Tableau bancaire saisi et vérifié jusqu’au','scheduleConfirmedThrough','date')}</div>
     <p class="hint">Ce champ décrit la couverture du tableau bancaire saisi, pas la fin du prêt. Saisissez aussi ses échéances futures et cochez « prévue » : elles ne seront jamais marquées payées automatiquement. Sans ventilation bancaire, aucun capital ni intérêt n’est estimé.</p>
     <button type="submit">Enregistrer l’emprunt</button> <button type="button" onclick="loanEditor=null;render()">Annuler</button></form>`;
+}
+function renderFunding(loan,asOf){
+  const x=BastLoans.funding(loan,asOf);
+  if(!x.deposit&&!['private','reimbursed'].includes(loan.fundingMode))return '';
+  return `<h4>Financement privé · ${escapeHtml(asOf.slice(0,4))}</h4>
+    <p>${loan.fundingMode==='reimbursed'?'Compte professionnel remboursé intégralement par le privé':loan.fundingMode==='private'?'Compte privé':'Apport initial'}</p>
+    <p>Apports professionnels issus du privé : ${money(x.deposit)} au départ + ${money(x.instalments)} de mensualités. Charges incluses : ${money(x.interest)} d’intérêts et ${money(x.insurance)} d’assurance / frais.</p>
+    ${x.incomplete?'<strong>Ventilation à vérifier. Mensualités exclues du calcul des apports.</strong>':''}`;
 }
 function renderRepayment(loan){
   const s=BastLoans.repayment(loan);
@@ -2769,7 +2785,7 @@ function renderLoans() {
   return `<section class="page ${activePage==='loans'?'active':''}"><div class="card"><div class="section-head"><h2>Emprunts</h2><button type="button" ${loanPreview||loanEditor?"disabled":""} onclick="startLoanEditor()">Ajouter un emprunt</button></div>
     <div class="loan-date-settings"><label class="loan-auto-date"><input aria-label="Date du bilan automatique" type="checkbox" ${!data.settings.balanceDate?'checked':''} onchange="setField('settings.balanceDate',this.checked ? '' : '${escapeAttr(loans.asOf)}')"> Date automatique à chaque ouverture (heure de Belgique)</label><label>Date du bilan<input aria-label="Date du bilan" type="date" value="${escapeAttr(loans.asOf)}" onchange="setField('settings.balanceDate',this.value)"></label></div>
     <p class="hint">L’actif déjà limité à la part professionnelle n’est pas réduit une seconde fois. Seule la part professionnelle du capital restant dû confirmé est ajoutée au passif. Les mensualités ne sont pas déduites automatiquement de la banque ni reprises automatiquement dans les charges : rapprochez ces mouvements avec vos écritures existantes.</p>
-    ${(data.loans||[]).map((loan,i)=>{const p=loans.positions[i],timeline=BastLoans.timeline(loan,loans.asOf);return `<div class="card"><h3>${escapeHtml(loan.label || 'Emprunt')}</h3>${renderRepayment(loan)}<div class="kv"><span>Capital initial total / part professionnelle</span><strong>${loan.initialCapital===''?'À compléter':money(loan.initialCapital)} / ${escapeHtml(loan.professionalPercent ?? '')} %</strong></div><div class="kv"><span>Dette professionnelle au ${escapeHtml(loans.asOf)}</span><strong>${p.complete?money(p.professionalCapital):'À compléter'}</strong></div><p class="hint">${escapeHtml(p.reason)}</p><div class="kv"><span>Fin prévue du prêt</span><strong>${escapeHtml(timeline.endDate || 'À renseigner')}</strong></div>${timeline.termReached?'<p class="hint">Terme prévu atteint : vérifiez le solde et les derniers paiements. Le prêt n’est pas clôturé automatiquement.</p>':''}<p class="hint">${timeline.awaitingConfirmation} échéance(s) arrivée(s) à terme, à confirmer.${timeline.nextDue?' Prochaine échéance prévue : '+escapeHtml(timeline.nextDue):''}</p>${timeline.projection?.complete?`<div class="kv"><span>Dette professionnelle théorique selon le tableau bancaire</span><strong>${money(timeline.projection.professionalCapital)}</strong></div><p class="hint">Projection uniquement, sans effet sur le passif confirmé, la banque ou les charges.</p>`:timeline.projection?'<p class="hint">Projection à compléter avec les montants du tableau bancaire.</p>':''}<p>Assurance / frais inclus sur l’échéancier saisi : ${money((loan.payments||[]).reduce((sum,p)=>sum+Number(p.insurance||0),0))}</p>${(loan.policies||[]).map(policy=>`<p>Assurance séparée · ${escapeHtml(policy.label)} · ${money(policy.premium)} · ${escapeHtml(policy.period)}</p>`).join("")}<button type="button" ${loanPreview||loanEditor?"disabled":""} onclick="startLoanEditor(${i})">Modifier l’emprunt</button></div>`;}).join('') || '<p>Aucun emprunt renseigné.</p>'}
+    ${(data.loans||[]).map((loan,i)=>{const p=loans.positions[i],timeline=BastLoans.timeline(loan,loans.asOf);return `<div class="card"><h3>${escapeHtml(loan.label || 'Emprunt')}</h3>${renderFunding(loan,loans.asOf)}${renderRepayment(loan)}<div class="kv"><span>Capital initial total / part professionnelle</span><strong>${loan.initialCapital===''?'À compléter':money(loan.initialCapital)} / ${escapeHtml(loan.professionalPercent ?? '')} %</strong></div><div class="kv"><span>Dette professionnelle au ${escapeHtml(loans.asOf)}</span><strong>${p.complete?money(p.professionalCapital):'À compléter'}</strong></div><p class="hint">${escapeHtml(p.reason)}</p><div class="kv"><span>Fin prévue du prêt</span><strong>${escapeHtml(timeline.endDate || 'À renseigner')}</strong></div>${timeline.termReached?'<p class="hint">Terme prévu atteint : vérifiez le solde et les derniers paiements. Le prêt n’est pas clôturé automatiquement.</p>':''}<p class="hint">${timeline.awaitingConfirmation} échéance(s) arrivée(s) à terme, à confirmer.${timeline.nextDue?' Prochaine échéance prévue : '+escapeHtml(timeline.nextDue):''}</p>${timeline.projection?.complete?`<div class="kv"><span>Dette professionnelle théorique selon le tableau bancaire</span><strong>${money(timeline.projection.professionalCapital)}</strong></div><p class="hint">Projection uniquement, sans effet sur le passif confirmé, la banque ou les charges.</p>`:timeline.projection?'<p class="hint">Projection à compléter avec les montants du tableau bancaire.</p>':''}<p>Assurance / frais inclus sur l’échéancier saisi : ${money((loan.payments||[]).reduce((sum,p)=>sum+Number(p.insurance||0),0))}</p>${(loan.policies||[]).map(policy=>`<p>Assurance séparée · ${escapeHtml(policy.label)} · ${money(policy.premium)} · ${escapeHtml(policy.period)}</p>`).join("")}<button type="button" ${loanPreview||loanEditor?"disabled":""} onclick="startLoanEditor(${i})">Modifier l’emprunt</button></div>`;}).join('') || '<p>Aucun emprunt renseigné.</p>'}
     <div class="kv"><span>Dette professionnelle confirmée</span><strong>${money(loans.confirmedProfessionalDebt)}${loans.incomplete?' + à compléter':''}</strong></div>
     </div>${renderLoanImport()}${renderLoanEditor()}</section>`;
 }
@@ -2795,7 +2811,7 @@ function renderBalance() {
             <div class="section-head"><h3>Passif simplifié</h3></div>
             <div class="kv"><span>Capital de départ</span><span>${money(data.settings.capitalStart)}</span></div>
             <div class="kv"><span>Résultat reporté</span><span>${money(data.settings.retainedEarnings)}</span></div>
-            <div class="kv"><span>Prélèvements de l'exploitant</span><span>${money(t.ownerAccountBalance)}</span></div>
+            <div class="kv"><span>Compte de l’exploitant (dont apports sur emprunts ${money(t.loanContributions)})</span><span>${money(t.ownerAccountBalance)}</span></div>
             <div class="kv"><span>Résultat de l'exercice</span><span>${money(t.estimatedProfit)}</span></div>
             <div class="kv"><span>TVA à payer</span><span>${money(t.payableVat)}</span></div>
             <div class="kv"><span>Emprunts professionnels confirmés</span><span>${money(t.loanSummary.confirmedProfessionalDebt)}${t.loanSummary.incomplete ? " + à compléter" : ""}</span></div>
@@ -3052,7 +3068,8 @@ function buildPrintReportHtml() {
       { label: 'Recettes des ventes', value: money(t.salesNet) },
       ...(excessSocialRefund > 0 ? [{ label: 'Excédent remboursement cotisations sociales', value: money(excessSocialRefund) }] : []),
       { label: '60 – Marchandises', value: money(t.purchasesMerchandiseNet) },
-      { label: '61 – Frais généraux', value: money(t.purchasesGeneralNet) },
+      { label: '61 – Frais généraux', value: money(t.purchasesGeneralNet+t.loanInsurance) },
+      { label: '65 – Frais financiers / banque', value: money(t.financialChargesTotal) },
       { label: '63 – Amortissements', value: money(t.yearlyAmort) },
       { label: '64 – Taxes sans TVA récupérable', value: money(t.otherTaxesTotal) },
       { label: 'Cotisations sociales versées', value: money(t.socialContributionsTotal) },
