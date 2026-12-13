@@ -80,3 +80,17 @@ test('automatic date uses Belgium time while manual and closed-year dates remain
   assert.equal(loans.balanceDate(2026,'2026-11-18','2026-11-19'),'2026-11-18');
   assert.equal(loans.balanceDate(2025,'','2026-11-19'),'2025-12-31');
 });
+
+test('cash remaining includes premiums and pending payments, independently of balance date',()=>{
+  const loan={...base,initialCapital:200,endDate:'2027-01-02',scheduleConfirmedThrough:'2027-01-02',
+    payments:['2026-11-02','2026-12-02','2027-01-02'].map((date,i)=>({date,capital:i===0?100:50,interest:5,insurance:2,total:i===0?107:57,planned:i>0}))};
+  const s=loans.repayment(loan,'2026-12-13');
+  assert.equal(s.complete,true);
+  assert.deepEqual([s.total,s.paidTotal,s.capital,s.interest,s.insurance,s.share,s.pending,s.next.date],[114,107,100,10,4,57,1,'2027-01-02']);
+  loan.payments[1].planned=false;
+  assert.equal(loans.repayment(loan,'2026-12-13').total,57);
+  loan.payments[2].planned=false;
+  assert.equal(loans.repayment(loan,'2027-01-02').total,0);
+  loan.payments.pop();
+  assert.equal(loans.repayment(loan,'2027-01-02').complete,false);
+});

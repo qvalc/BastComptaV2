@@ -45,5 +45,28 @@
     return {endDate:loan.endDate||'',termReached:date(loan.endDate)&&asOf>=loan.endDate,
       awaitingConfirmation:planned.filter(p=>p.date<=asOf).length,nextDue:planned.find(p=>p.date>asOf)?.date||'',projection};
   }
-  global.BastLoans=Object.freeze({amount,today,balanceDate,position,summarize,timeline});
+  function repayment(loan,current=today()){
+    const rows=[...(loan.payments||[])].sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+    const paid=rows.filter(r=>!r.planned),left=rows.filter(r=>r.planned);
+    const sum=(list,key)=>list.some(r=>amount(r[key])===null)?null:
+      list.reduce((n,r)=>n+Math.round(Number(r[key])*100),0)/100;
+    const end=loan.endDate||rows.at(-1)?.date;
+    const projected={...loan,outstandingDate:'',payments:rows.map(r=>({...r,planned:false}))};
+    const complete=!!rows.length&&date(end)&&rows.every(r=>date(r.date)&&r.date<=end&&(r.planned||r.date<=current))
+      &&position(projected,end).capital===0;
+    const result={rows,complete,paid:paid.length,remaining:left.length,paidTotal:sum(paid,'total'),
+      next:left.find(r=>r.date>current),pending:left.filter(r=>r.date<=current).length,end};
+    if(!complete)return result;
+    const capital=round(Number(loan.initialCapital)-sum(paid,'capital'));
+    // Use bank balances for the uninterrupted sequence of confirmed payments.
+    const last=paid.at(-1);
+    result.capital=last?.bankBalance!=null&&rows[paid.length-1]===last?Number(last.bankBalance):capital;
+    result.total=sum(left,'total');
+    result.insurance=sum(left,'insurance');
+    result.interest=round(result.total-result.capital-result.insurance);
+    if(result.interest<0)result.complete=false;
+    result.share=round(result.total*Number(loan.professionalPercent)/100);
+    return result;
+  }
+  global.BastLoans=Object.freeze({amount,today,balanceDate,position,summarize,timeline,repayment});
 })(globalThis);
