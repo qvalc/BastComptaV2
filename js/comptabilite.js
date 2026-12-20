@@ -2239,12 +2239,18 @@ function renderPurchases() {
   `;
 }
 
+function investmentVatCells(row) {
+  if(isVatExempt())return '<td>Non applicable</td><td>—</td>';
+  const {vat,tvac}=BastVatOrigin.investment(row);
+  return `<td class="investment-tax">${money(vat)}</td><td class="investment-tax">${money(tvac)}</td>`;
+}
+
 function renderInvestments() {
   const t = totals();
   return renderTablePage({
     key: 'investments',
     title: 'Investissements',
-    hint: 'Les investissements sont encodés directement ici, sans passer par les achats.',
+    hint: isVatExempt() ? 'Activité exonérée. La TVA récupérable ne s’applique pas.' : 'TVA et TVAC sur la base HTVA encodée, au taux de la déclaration (21 % par défaut). Le détail par trimestre figure dans TVA.',
     addLabel: 'Ajouter un investissement',
     onAdd: `addRow('investments', { date: '', supplier: '', invoiceNumber: '', description: '', amount: 0, durationMonths: 60 })`,
     tableAttrs: `style="table-layout:fixed; width:100%;"`,
@@ -2255,6 +2261,8 @@ function renderInvestments() {
       <col style="width: 100px;">
       <col style="width: 180px;">
       <col style="width: 90px;">
+      <col style="width: 108px;">
+      <col style="width: 108px;">
       <col style="width: 75px;">
       <col style="width: 75px;">
       <col style="width: 75px;">
@@ -2262,7 +2270,7 @@ function renderInvestments() {
       <col style="width: 75px;">
     </colgroup>
   `,
-    headers: ['Date achat', 'Fournisseur', 'N° facture', 'Description', 'Montant HTVA', 'Durée (mois)', 'Amorti année', 'Amorti total', 'Valeur restante', ''],
+    headers: ['Date achat', 'Fournisseur', 'N° facture', 'Description', 'Montant HTVA', 'TVA récupérable', 'Montant TVAC', 'Durée (mois)', 'Amorti année', 'Amorti total', 'Valeur restante', ''],
 
     rows: rowsByNewestDate(t.investmentComputed).map(({ row, index: i }) => `
       <tr>
@@ -2276,6 +2284,7 @@ function renderInvestments() {
   <td><input value="${escapeAttr(data.investments[i].description || '')}" onchange="data.investments[${i}].description=this.value; saveData(false)"></td>
 
   <td><input type="number" step="0.01" value="${num(row.amount)}" onchange="data.investments[${i}].amount=parseFloat(this.value)||0; saveData(false)"></td>
+  ${investmentVatCells(data.investments[i])}
 
   <td><input type="number" min="1" step="1" value="${parseInt(row.durationMonths || 60, 10)}" onchange="data.investments[${i}].durationMonths=parseInt(this.value,10)||1; saveData(false)"></td>
 
@@ -2844,6 +2853,7 @@ function renderVat() {
             </div>
 
             ${BastVatUi.overview({ ...vatLedger, initialCredit: data.settings.vatCarryover }, money)}
+            ${BastVatOrigin.render(vatLedger,data,{money,escapeHtml,printableDate,quarterLabel,isDateInRange})}
 
             <div class="muted-box" style="margin-bottom:16px;">
               <strong>Grilles principales :</strong><br>
