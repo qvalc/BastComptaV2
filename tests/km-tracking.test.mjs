@@ -72,3 +72,28 @@ test('création, réutilisation des noms, modification et volets fermés au dép
   assert.equal(app.context.data.km.length, 1);
   assert.equal(ledger.kmTotal(app.context.data.km[0]), 12);
 });
+
+test('compteur annuel, mise en service et trajets hors période',()=>{
+  const app=ui();
+  app.context.data.company={period:2026};
+  app.context.data.kmReadings={2026:{from:'2026-10-02',until:'2026-12-01',start:'1000',end:'1200'}};
+  app.context.data.km=[{date:'2026-10-02',km:30,roundTrip:true},{date:'2026-12-01',km:20,trips:2},
+    {date:'2026-07-01',km:90},{date:'',km:40},{date:'2025-11-01',km:80}];
+  const result=app.run("kmUsage('2026',data.kmReadings[2026],data.km)");
+  assert.deepEqual({...result},{total:200,pro:100,personal:100,percent:50,excluded:2});
+  assert.match(app.run('renderKm()'),/atteint exactement/);
+  assert.match(JSON.stringify(app.run('kmReportTotals(2026)')),/50,00 %/);
+  app.context.data.km[1].km=10;
+  assert.match(app.run('renderKm()'),/40,00 %/);
+  assert.doesNotMatch(app.run("kmYear='2025';renderKm()"),/1000/);
+  assert.equal(app.run('kmReportTotals(2025).length'),0);
+});
+test('compteurs vides, inversés ou incohérents et distance nulle',()=>{
+  const app=ui();
+  const usage=(start,end,km)=>app.run("kmUsage('2026',"+JSON.stringify({from:'2026-01-01',until:'2026-12-31',start,end})+",[{date:'2026-05-01',km:"+km+"}])");
+  assert.ok(usage('',200,50).error);
+  assert.ok(usage(200,100,10).error);
+  assert.ok(usage(0,20,21).error);
+  assert.equal(usage(0,0,0).percent,null);
+  assert.equal(usage(0,200,125).personal,75);
+});

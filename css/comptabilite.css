@@ -904,3 +904,16 @@ body.bast-embedded .page.active {
 .vat-origin details{border-top:1px solid var(--line)}
 .vat-origin small{display:block;color:var(--muted)}
 @media(max-width:700px){.vat-origin{padding:9px}.vat-origin> .vat-scroll tr>:first-child{position:sticky;left:0;background:#f1f5fb;white-space:normal;min-width:106px;max-width:122px}}
+
+.km-meter{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:18px;margin:0 0 22px}
+.km-meter h3{margin:0}
+.km-readings,.km-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;margin:16px 0}
+.km-readings label{display:grid;gap:6px;min-width:0;font-size:.92rem}
+.km-readings input{min-width:0;width:100%;box-sizing:border-box}
+.km-stats>div{background:var(--panel);padding:14px;border:1px solid var(--line);border-radius:12px}
+.km-stats>div:nth-child(2){background:#e5f6ef;color:#075b45}
+.km-stats strong{display:block;font-size:1.35rem;margin:6px 0;font-variant-numeric:tabular-nums}
+.km-ratio{height:14px;background:#cbd5e1;border-radius:10px;overflow:hidden;position:relative;margin:12px 0}
+.km-ratio span{display:block;background:#087960;height:100%}
+.km-ratio:after{content:"";position:absolute;inset:0 auto 0 50%;border-left:2px solid #142b48}
+.km-meter [data-status]{display:inline-block;margin:8px}

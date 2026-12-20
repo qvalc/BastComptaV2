@@ -161,6 +161,7 @@ const defaultData = {
   stock: [],
   losses: [],
   km: [],
+  kmReadings: {},
   privateMovements: [],
   loans: [],
   vat: {
@@ -2506,14 +2507,94 @@ function renderKmEditor() {
   </form>`;
 }
 
+const kmDrafts = new Map();
+let kmSource;
+function kmUsage(year, reading, trips) {
+  const {from,until,start,end}=reading;
+  const validDate=d=>typeof d==='string' && d.startsWith(year+'-') && /^\d{4}-\d{2}-\d{2}$/.test(d)
+    && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0,10)===d;
+  if(!validDate(from)||!validDate(until)||from>until)
+    return {error:'Choisis deux dates dans l’année sélectionnée, dans l’ordre.'};
+  if([start,end].some(v=>v==null||String(v).trim()===''||!Number.isFinite(Number(v))||Number(v)<0))
+    return {error:'Renseigne les deux compteurs pour calculer la répartition.'};
+  const total=Math.round(Number(end)*100)-Math.round(Number(start)*100);
+  if(total<0)return {error:'Le dernier compteur est inférieur au premier.'};
+  const included=trips.filter(r=>validDate(r.date)&&r.date>=from&&r.date<=until);
+  const pro=Math.round(included.reduce((sum,row)=>sum+BastOperatingLedger.kmTotal(row),0)*100);
+  if(pro<0||pro>total)return {error:'Les kilomètres professionnels sont incompatibles avec les compteurs. Vérifie les dates et les trajets.'};
+  const excluded=trips.filter(r=>!r.date||String(r.date).startsWith(year+'-')).length-included.length;
+  return {total:total/100,pro:pro/100,personal:(total-pro)/100,percent:total?100*pro/total:null,excluded};
+}
+function kmUsageHtml(year,reading){
+  const u=kmUsage(year,reading,data.km);
+  if(u.error)return `<p class="hint">${u.error}</p>`;
+  const rate=n=>n===null?'—':kmFormat(n)+' %';
+  const difference=u.percent===null?null:u.percent-50;
+  return `<div class="km-stats">
+    <div>Distance parcourue<strong>${kmFormat(u.total)} km</strong></div>
+    <div>Professionnel<strong>${kmFormat(u.pro)} km</strong>${rate(u.percent)}</div>
+    <div>Privé par différence<strong>${kmFormat(u.personal)} km</strong>${rate(u.percent===null?null:100-u.percent)}</div>
+  </div>
+  ${difference===null?'Aucune distance parcourue.':`<div class="km-ratio" role="img" aria-label="Part professionnelle ${rate(u.percent)}, repère à 50 %"><span style="width:${u.percent}%"></span></div>
+    <strong>Repère professionnel de 50 % · ${difference===0?'atteint exactement':kmFormat(Math.abs(difference))+' points '+(difference>0?'au-dessus':'en dessous')}</strong>`}
+  ${u.excluded?`<p class="hint">${u.excluded} trajet(s) sans date ou hors période exclus du calcul.</p>`:''}`;
+}
+function previewKmReading(form){
+  const reading=Object.fromEntries(new FormData(form));
+  kmDrafts.set(kmYear,reading);
+  form.querySelector('[data-preview]').innerHTML=kmUsageHtml(kmYear,reading);
+  form.querySelector('[data-status]').textContent='Modifications non enregistrées';
+}
+function saveKmReading(event){
+  event.preventDefault();
+  const reading=Object.fromEntries(new FormData(event.target));
+  const usage=kmUsage(kmYear,reading,data.km);
+  if(usage.error)return alert(usage.error);
+  (data.kmReadings??={})[kmYear]=reading;
+  kmDrafts.delete(kmYear);
+  notifyPortalBusinessChange('Relevés du compteur enregistrés');
+  saveData(false);
+}
+function renderKmMeter(){
+  if(!/^\d{4}$/.test(kmYear))return '';
+  const saved=data.kmReadings?.[kmYear];
+  const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Brussels'});
+  const reading=kmDrafts.get(kmYear)||saved||{from:kmYear+'-01-01',until:kmYear===today.slice(0,4)?today:kmYear+'-12-31'};
+  const input=(key,title,date=false)=>`<label>${title}<input required name="${key}" value="${escapeAttr(reading[key]??'')}" ${date?`type="date" min="${kmYear}-01-01" max="${kmYear}-12-31"`:'type="number" min="0" step="0.01"'}></label>`;
+  return `<form class="km-meter" oninput="previewKmReading(this)" onsubmit="saveKmReading(event)">
+    <h3>Camionnette · utilisation en ${kmYear}</h3>
+    <p class="hint">Relève le compteur au début de l’année ou à la mise en service, puis à la fin de la dernière journée suivie. Mets à jour le dernier relevé pour prolonger la période.</p>
+    <div class="km-readings">${input('from','Début du suivi',true)}${input('start','Compteur initial (km)')}${input('until','Dernier relevé',true)}${input('end','Dernier compteur (km)')}</div>
+    <div data-preview aria-live="polite">${kmUsageHtml(kmYear,reading)}</div>
+    <p class="hint">Tous les trajets datés de la période, dates incluses, sont considérés comme professionnels pour cette camionnette. Le reste est privé. Le repère de 50 % ne modifie aucun calcul comptable.</p>
+    <button type="submit" class="primary">Enregistrer les relevés</button> <span class="hint" data-status>${kmDrafts.has(kmYear)?'Modifications non enregistrées':saved?'Relevés enregistrés':''}</span>
+  </form>`;
+}
+function kmReportTotals(year){
+  const r=data.kmReadings?.[year];
+  if(!r)return [];
+  const u=kmUsage(String(year),r,data.km);
+  return [['Camionnette · période',escapeHtml(r.from)+' au '+escapeHtml(r.until)],
+    ['Compteurs',kmFormat(r.start)+' km → '+kmFormat(r.end)+' km'],
+    ...(u.error?[['Contrôle',u.error]]:[['Distance parcourue',kmFormat(u.total)+' km'],
+    ['Professionnel',kmFormat(u.pro)+' km'+(u.percent===null?'':' ('+kmFormat(u.percent)+' %)')],
+    ['Privé par différence',kmFormat(u.personal)+' km'],['Repère professionnel','50 %']])];
+}
+
 function renderKm() {
-  const years = [...new Set([String(new Date().getFullYear()), ...data.km.map(row => String(row.date || '').slice(0,4)).filter(Boolean)])].sort().reverse();
+  if(kmSource!==data){
+    if(kmSource)kmDrafts.clear();
+    kmSource=data;
+    if(/^\d{4}$/.test(String(data.company?.period)))kmYear=String(data.company.period);
+  }
+  const years = [...new Set([String(new Date().getFullYear()), String(data.company?.period||""),...Object.keys(data.kmReadings||{}),...kmDrafts.keys(), ...data.km.map(row => String(row.date || '').slice(0,4)).filter(Boolean)])].filter(y=>/^\d{4}$/.test(y)).sort().reverse();
   const groups = BastOperatingLedger.kmGroups(data.km, kmYear);
   const total = groups.reduce((sum, group) => sum + group.total, 0);
   return `<section class="page ${activePage === 'km' ? 'active' : ''}"><div class="card km-page">
     <div class="section-head"><div><h2>Kilomètres</h2><p class="hint">Les déplacements sont regroupés automatiquement par client, fournisseur ou autre.</p></div>
       <button class="primary" type="button" onclick="startKmEditor()">Ajouter un déplacement</button></div>
     <label class="km-year">Année <select aria-label="Année des déplacements" onchange="kmYear=this.value; kmEditor=null; kmOpenGroups.clear(); render()">${years.map(year => `<option ${kmYear === year ? 'selected' : ''}>${year}</option>`).join('')}${data.km.some(row => !row.date) ? `<option value="undated" ${kmYear === 'undated' ? 'selected' : ''}>Sans date (anciens déplacements)</option>` : ''}</select></label>
+    ${kmEditor ? "" : renderKmMeter()}
     ${renderKmEditor()}
     ${groups.map((group, groupIndex) => `<details class="km-group" ${kmOpenGroups.has(group.key) ? 'open' : ''} ontoggle="const key=decodeURIComponent(this.dataset.group); if(this.open)kmOpenGroups.add(key);else kmOpenGroups.delete(key)" data-group="${escapeAttr(encodeURIComponent(group.key))}">
       <summary><span><strong>${kmTypeLabels[group.type]} — ${escapeHtml(group.name)}</strong><span class="hint">${group.rows.length} déplacement${group.rows.length > 1 ? 's' : ''}</span></span><strong>${kmFormat(group.total)} km</strong></summary>
@@ -3066,7 +3147,7 @@ function buildPrintReportHtml() {
 
     ${BastAccountingReportTemplate.tableSection('Taxes et cotisations', ['Date', 'Type', 'Libellé', 'Quantité', 'Montant unitaire', 'Total'], lossRows)}
 
-    ${BastAccountingReportTemplate.tableSection('Kilomètres', ['Date', 'Client / fournisseur / autre', 'Raison du déplacement', 'Km aller', 'Aller-retour', 'Km totaux'], kmRows)}
+    ${BastAccountingReportTemplate.tableSection('Kilomètres', ['Date', 'Client / fournisseur / autre', 'Raison du déplacement', 'Km aller', 'Aller-retour', 'Km totaux'], kmRows, {}, kmReportTotals(year))}
 
     ${BastAccountingReportTemplate.tableSection("Prélèvements de l'exploitant", ['Date', 'Type', 'Motif / justification', 'Montant', 'Effet au passif'], privateMovementRows, {}, [
         ['Solde compte exploitant reporté', money(t.ownerAccountCarryover)],
